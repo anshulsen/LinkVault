@@ -1,0 +1,62 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import BookmarkFilters from './BookmarkFilters.jsx';
+
+const props = {
+  collections: [{ id: 'collection-1', name: 'Reading' }],
+  tags: [{ id: 'tag-1', name: 'Java' }, { id: 'tag-2', name: 'Design' }],
+  searchText: '',
+  collectionId: '',
+  favorite: '',
+  tagIds: [],
+  activeFilterCount: 0,
+  tagError: '',
+  onSearch: vi.fn(),
+  onCollectionChange: vi.fn(),
+  onFavoriteChange: vi.fn(),
+  onToggleTag: vi.fn(),
+  onClear: vi.fn(),
+};
+
+describe('BookmarkFilters', () => {
+  it('exposes collection, favorite, search and tag filter changes', () => {
+    const handlers = {
+      onSearch: vi.fn(),
+      onCollectionChange: vi.fn(),
+      onFavoriteChange: vi.fn(),
+      onToggleTag: vi.fn(),
+    };
+    render(<BookmarkFilters {...props} {...handlers} />);
+
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'spring' } });
+    fireEvent.change(screen.getByLabelText('Collection'), { target: { value: 'inbox' } });
+    fireEvent.change(screen.getByLabelText('Favorites'), { target: { value: 'false' } });
+    fireEvent.click(screen.getByLabelText('Java'));
+
+    expect(handlers.onSearch).toHaveBeenCalledWith('spring');
+    expect(handlers.onCollectionChange).toHaveBeenCalledWith('inbox');
+    expect(handlers.onFavoriteChange).toHaveBeenCalledWith('false');
+    expect(handlers.onToggleTag).toHaveBeenCalledWith('tag-1');
+  });
+
+  it('shows active filter indicators and clears all filters', () => {
+    const onClear = vi.fn();
+    render(<BookmarkFilters
+      {...props}
+      searchText="spring"
+      collectionId="inbox"
+      favorite="true"
+      tagIds={['tag-1']}
+      activeFilterCount={4}
+      onClear={onClear}
+    />);
+
+    const activeFilters = screen.getByLabelText('Active filters').textContent;
+    expect(activeFilters).toContain('Search: “spring”');
+    expect(activeFilters).toContain('Collection: Inbox');
+    expect(activeFilters).toContain('Favorites');
+    expect(activeFilters).toContain('Tag: Java');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all (4)' }));
+    expect(onClear).toHaveBeenCalledOnce();
+  });
+});
