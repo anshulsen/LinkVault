@@ -126,7 +126,10 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          auth-type: SERVICE_PRINCIPAL
+          run: |
+                    test -n "$CLIENT_ID" && echo "CLIENT_ID: available" || echo "CLIENT_ID: MISSING"
+                    test -n "$TENANT_ID" && echo "TENANT_ID: available" || echo "TENANT_ID: MISSING"
+                    test -n "$SUBSCRIPTION_ID" && echo "SUBSCRIPTION_ID: available" || echo "SUBSCRIPTION_ID: MISSING"
       - name: Deploy JAR to Azure App Service
         uses: azure/webapps-deploy@v3
         with:
