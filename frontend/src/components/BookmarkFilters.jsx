@@ -1,3 +1,21 @@
+import Icon from './Icon.jsx';
+
+function ActiveFilter({ children, label, onRemove }) {
+  return (
+    <span className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 text-xs font-medium text-muted-strong">
+      <span className="max-w-[220px] truncate">{children}</span>
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={`Remove ${label} filter`}
+        className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-muted transition-colors duration-motion-fast hover:bg-surface-soft hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/25"
+      >
+        <span aria-hidden="true">×</span>
+      </button>
+    </span>
+  );
+}
+
 export default function BookmarkFilters({
   collections,
   tags,
@@ -13,47 +31,38 @@ export default function BookmarkFilters({
   onToggleTag,
   onClear,
 }) {
-  const selectedTagNames = tags
-    .filter((tag) => tagIds.includes(tag.id))
-    .map((tag) => tag.name);
+  const selectedTagNames = tags.filter((tag) => tagIds.includes(tag.id));
+  const inputClass = 'mt-1.5 h-11 w-full rounded-control border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors duration-motion-fast placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent/10';
 
   return (
-    <section aria-label="Bookmark search and filters" className="mb-7 rounded-2xl border border-line bg-white p-4 shadow-sm sm:p-5">
-      <div className="grid gap-4 lg:grid-cols-[minmax(240px,1.6fr)_minmax(160px,1fr)_minmax(150px,.8fr)]">
-        <label className="text-xs font-semibold text-muted">
-          Search bookmarks
-          <span className="relative mt-2 block">
-            <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-muted" aria-hidden="true">⌕</span>
+    <section aria-label="Bookmark search and filters" className="surface-card mb-6 p-4 sm:p-5">
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(260px,1.5fr)_minmax(190px,1fr)_minmax(170px,.8fr)] xl:items-end">
+        <label className="block min-w-0 text-xs font-semibold text-muted-strong">
+          Search your library
+          <span className="relative block">
+            <Icon name="search" size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
             <input
               type="search"
               value={searchText}
               onChange={(event) => onSearch(event.target.value)}
-              placeholder="Search title, URL, or description"
-              className="w-full rounded-xl border border-line bg-[#fbfcfa] py-3 pl-9 pr-3 text-sm font-normal text-ink outline-none transition placeholder:text-[#a5aaa1] focus:border-accent focus:ring-4 focus:ring-accent/10"
+              placeholder="Title, URL, or description"
+              className={`${inputClass} pl-10 pr-3 font-normal`}
             />
           </span>
         </label>
 
-        <label className="text-xs font-semibold text-muted">
+        <label className="block min-w-0 text-xs font-semibold text-muted-strong">
           Collection
-          <select
-            value={collectionId}
-            onChange={(event) => onCollectionChange(event.target.value)}
-            className="mt-2 w-full rounded-xl border border-line bg-[#fbfcfa] px-3 py-3 text-sm font-normal text-ink outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
-          >
+          <select value={collectionId} onChange={(event) => onCollectionChange(event.target.value)} className={inputClass}>
             <option value="">All collections</option>
             <option value="inbox">Inbox</option>
             {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
           </select>
         </label>
 
-        <label className="text-xs font-semibold text-muted">
+        <label className="block min-w-0 text-xs font-semibold text-muted-strong">
           Favorites
-          <select
-            value={favorite}
-            onChange={(event) => onFavoriteChange(event.target.value)}
-            className="mt-2 w-full rounded-xl border border-line bg-[#fbfcfa] px-3 py-3 text-sm font-normal text-ink outline-none focus:border-accent focus:ring-4 focus:ring-accent/10"
-          >
+          <select value={favorite} onChange={(event) => onFavoriteChange(event.target.value)} className={inputClass}>
             <option value="">All bookmarks</option>
             <option value="true">Favorites only</option>
             <option value="false">Not favorites</option>
@@ -61,47 +70,57 @@ export default function BookmarkFilters({
         </label>
       </div>
 
-      <div className="mt-4 border-t border-line pt-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-xs font-semibold text-muted">Filter by tags</p>
-          {activeFilterCount > 0 && (
-            <button type="button" onClick={onClear} className="rounded-lg px-2 py-1 text-xs font-semibold text-accent hover:bg-accent-soft">
-              Clear all ({activeFilterCount})
-            </button>
-          )}
-        </div>
-        {tagError ? (
-          <p role="status" className="mt-2 text-xs text-amber-800">{tagError}</p>
-        ) : tags.length > 0 ? (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {tags.map((tag) => {
-              const checked = tagIds.includes(tag.id);
-              return (
-                <label key={tag.id} className={`inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-xs transition ${checked ? 'border-accent bg-accent-soft font-semibold text-accent' : 'border-line bg-[#fbfcfa] text-muted hover:border-[#ccd3c9]'}`}>
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => onToggleTag(tag.id)}
-                    className="sr-only"
-                  />
-                  {tag.name}
-                </label>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="mt-2 text-xs text-muted">No tags available.</p>
-        )}
-
-        {activeFilterCount > 0 && (
-          <div aria-label="Active filters" className="mt-3 flex flex-wrap gap-2">
-            {searchText.trim() && <span className="rounded-full bg-[#f1f3ef] px-2.5 py-1 text-[11px] text-muted">Search: “{searchText.trim()}”</span>}
-            {collectionId && <span className="rounded-full bg-[#f1f3ef] px-2.5 py-1 text-[11px] text-muted">Collection: {collectionId === 'inbox' ? 'Inbox' : collections.find((item) => item.id === collectionId)?.name || 'Selected'}</span>}
-            {favorite !== '' && <span className="rounded-full bg-[#f1f3ef] px-2.5 py-1 text-[11px] text-muted">{favorite === 'true' ? 'Favorites' : 'Not favorites'}</span>}
-            {selectedTagNames.map((name) => <span key={name} className="rounded-full bg-[#f1f3ef] px-2.5 py-1 text-[11px] text-muted">Tag: {name}</span>)}
-          </div>
-        )}
+      <div className="mt-4 border-t border-line pt-3.5">
+        <details className="group">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-control text-sm font-semibold text-ink outline-none marker:hidden hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/25 [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-2">
+              <Icon name="filter" size={17} className="text-muted" />
+              Tags
+              {tagIds.length > 0 && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">{tagIds.length} selected</span>}
+            </span>
+            <span className="text-xs font-medium text-muted">{tagError ? 'Unavailable' : tags.length ? 'Show tags' : 'No tags available'}</span>
+          </summary>
+          {tagError ? (
+            <p role="status" className="mt-2 rounded-control bg-warm/10 px-3 py-2 text-xs text-muted-strong">{tagError}</p>
+          ) : tags.length > 0 ? (
+            <fieldset className="mt-2 flex flex-wrap gap-2 border-0 p-0" aria-label="Filter by tags">
+              <legend className="sr-only">Filter by tags</legend>
+              {tags.map((tag) => {
+                const checked = tagIds.includes(tag.id);
+                return (
+                  <label key={tag.id} className="cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => onToggleTag(tag.id)}
+                      className="peer sr-only"
+                    />
+                    <span className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-motion-fast peer-focus-visible:ring-4 peer-focus-visible:ring-accent/20 ${checked ? 'border-accent/30 bg-accent-soft text-accent' : 'border-line bg-surface text-muted-strong hover:border-line-strong hover:bg-surface-soft'}`}>
+                      <span className={`flex h-4 w-4 items-center justify-center rounded border ${checked ? 'border-accent bg-accent text-white' : 'border-line-strong bg-white'}`}>
+                        {checked && <Icon name="check" size={12} strokeWidth={2.5} />}
+                      </span>
+                      {tag.name}
+                    </span>
+                  </label>
+                );
+              })}
+            </fieldset>
+          ) : <p className="mt-2 text-xs text-muted">No tags available.</p>}
+        </details>
       </div>
+
+      {activeFilterCount > 0 && (
+        <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-line pt-3.5">
+          <span className="section-label mr-1">Active</span>
+          {searchText.trim() && <ActiveFilter label="search" onRemove={() => onSearch('')}>Search: {searchText.trim()}</ActiveFilter>}
+          {collectionId && <ActiveFilter label="collection" onRemove={() => onCollectionChange('')}>Collection: {collectionId === 'inbox' ? 'Inbox' : collections.find((item) => item.id === collectionId)?.name || 'Selected'}</ActiveFilter>}
+          {favorite !== '' && <ActiveFilter label="favorite" onRemove={() => onFavoriteChange('')}>{favorite === 'true' ? 'Favorites' : 'Not favorites'}</ActiveFilter>}
+          {selectedTagNames.map((tag) => <ActiveFilter key={tag.id} label={`tag ${tag.name}`} onRemove={() => onToggleTag(tag.id)}>Tag: {tag.name}</ActiveFilter>)}
+          <button type="button" onClick={onClear} className="button-quiet ml-auto min-h-9 px-2.5 text-xs text-accent hover:bg-accent-soft hover:text-accent">
+            Clear all
+          </button>
+        </div>
+      )}
     </section>
   );
 }

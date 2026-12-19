@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import BookmarkFilters from './BookmarkFilters.jsx';
+
+afterEach(cleanup);
 
 const props = {
   collections: [{ id: 'collection-1', name: 'Reading' }],
@@ -51,12 +53,12 @@ describe('BookmarkFilters', () => {
       onClear={onClear}
     />);
 
-    const activeFilters = screen.getByLabelText('Active filters').textContent;
-    expect(activeFilters).toContain('Search: “spring”');
+    const activeFilters = screen.getByRole('region', { name: 'Bookmark search and filters' }).textContent;
+    expect(activeFilters).toContain('Search: spring');
     expect(activeFilters).toContain('Collection: Inbox');
     expect(activeFilters).toContain('Favorites');
     expect(activeFilters).toContain('Tag: Java');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear all (4)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear all' }));
     expect(onClear).toHaveBeenCalledOnce();
   });
 });

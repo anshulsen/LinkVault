@@ -4,7 +4,7 @@ import BookmarkFilters from './components/BookmarkFilters.jsx';
 import BookmarkFormDialog from './components/BookmarkFormDialog.jsx';
 import BookmarkGrid from './components/BookmarkGrid.jsx';
 import DeleteConfirmationDialog from './components/DeleteConfirmationDialog.jsx';
-import { EmptyState, ErrorState, LoadingState } from './components/StateMessage.jsx';
+import { EmptyState, ErrorState, LoadingState, NoResultsState } from './components/StateMessage.jsx';
 import { useDashboard } from './hooks/useDashboard.js';
 
 export default function App() {
@@ -22,7 +22,6 @@ export default function App() {
   };
 
   const openEdit = (bookmark) => setForm({ bookmark, collectionId: null });
-
   const closeForm = () => setForm(null);
 
   const saveBookmark = async (request) => {
@@ -62,6 +61,28 @@ export default function App() {
     }
   };
 
+  const showAllBookmarks = () => {
+    dashboard.setCollectionFilter('');
+    dashboard.setFavoriteFilter('');
+  };
+
+  const showFavorites = () => {
+    dashboard.setCollectionFilter('');
+    dashboard.setFavoriteFilter('true');
+  };
+
+  const selectedCollection = dashboard.collections.find((item) => item.id === dashboard.collectionId);
+  const pageTitle = dashboard.collectionId === 'inbox'
+    ? 'Inbox'
+    : selectedCollection?.name
+      || (dashboard.favorite === 'true'
+        ? 'Favorites'
+        : dashboard.favorite === 'false'
+          ? 'Not favorites'
+          : dashboard.searchText.trim()
+            ? 'Search results'
+            : 'All bookmarks');
+  const favoritesSelected = dashboard.favorite === 'true' && !dashboard.collectionId;
   const canLoadMore = dashboard.pagination.page + 1 < dashboard.pagination.totalPages;
   const hasBookmarks = dashboard.pagination.totalElements > 0;
 
@@ -69,22 +90,28 @@ export default function App() {
     <AppShell
       collections={dashboard.collections}
       selectedCollectionId={dashboard.collectionId}
+      favoritesSelected={favoritesSelected}
+      onSelectAll={showAllBookmarks}
+      onSelectFavorites={showFavorites}
       onSelectCollection={dashboard.setCollectionFilter}
       mobileMenuOpen={mobileMenuOpen}
       onAddToCollection={openCreate}
       onCloseMenu={() => setMobileMenuOpen(false)}
       onOpenMenu={() => setMobileMenuOpen(true)}
+      pageTitle={pageTitle}
     >
-      <section className="mb-5 flex flex-col justify-between gap-3 sm:mb-7 sm:flex-row sm:items-end">
+      <section className="mb-5 flex flex-col justify-between gap-3 sm:mb-6 sm:flex-row sm:items-end">
         <div>
-          <p className="text-sm text-muted">A thoughtful home for the things you want to come back to.</p>
-          <p className="mt-2 text-xs text-muted">
-            {dashboard.loading ? 'Finding your saved links…' : `${dashboard.pagination.totalElements} ${dashboard.pagination.totalElements === 1 ? 'bookmark' : 'bookmarks'} match your view`}
+          <p className="max-w-2xl text-sm leading-6 text-muted">A thoughtful home for the things you want to come back to.</p>
+          <p aria-live="polite" aria-atomic="true" className="mt-1.5 text-xs tabular-nums text-muted">
+            {dashboard.loading
+              ? 'Finding your saved links…'
+              : `${dashboard.pagination.totalElements} ${dashboard.pagination.totalElements === 1 ? 'saved link' : 'saved links'}${dashboard.activeFilterCount ? ' in this view' : ' in your library'}`}
           </p>
         </div>
         {!dashboard.loading && hasBookmarks && (
-          <span className="self-start rounded-full border border-line bg-white px-3 py-1.5 text-xs font-medium text-muted sm:self-auto">
-            Newest first
+          <span className="inline-flex min-h-8 items-center self-start rounded-full border border-line bg-surface px-3 text-xs font-medium text-muted sm:self-auto">
+            Recently saved first
           </span>
         )}
       </section>
@@ -106,7 +133,7 @@ export default function App() {
       />
 
       {favoriteError && (
-        <div role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">{favoriteError}</div>
+        <div role="alert" className="mb-5 rounded-control border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger">{favoriteError}</div>
       )}
 
       {dashboard.loading ? (
@@ -114,12 +141,7 @@ export default function App() {
       ) : dashboard.error ? (
         <ErrorState message={dashboard.error} onRetry={dashboard.refresh} />
       ) : dashboard.bookmarks.length === 0 && dashboard.activeFilterCount > 0 ? (
-        <div className="rounded-3xl border border-dashed border-[#d9ded5] bg-white/70 px-6 py-12 text-center">
-          <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-accent-soft text-2xl text-accent" aria-hidden="true">⌕</span>
-          <h2 className="mt-4 text-lg font-semibold tracking-tight text-ink">No bookmarks match these filters</h2>
-          <p className="mt-2 text-sm text-muted">Try a different search or clear the active filters.</p>
-          <button type="button" onClick={dashboard.clearFilters} className="mt-5 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#3e5e48]">Clear all filters</button>
-        </div>
+        <NoResultsState onClear={dashboard.clearFilters} />
       ) : dashboard.bookmarks.length === 0 ? (
         <EmptyState onAdd={() => openCreate(null)} />
       ) : (
@@ -133,15 +155,15 @@ export default function App() {
             onToggleFavorite={toggleFavorite}
           />
           {dashboard.moreError && (
-            <div role="alert" className="mt-6 flex flex-col justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 sm:flex-row sm:items-center">
+            <div role="alert" className="mt-6 flex flex-col justify-between gap-3 rounded-control border border-danger/20 bg-danger-soft px-4 py-3 text-sm text-danger sm:flex-row sm:items-center">
               <span>{dashboard.moreError}</span>
-              <button type="button" onClick={dashboard.loadMore} className="font-semibold underline">Try again</button>
+              <button type="button" onClick={dashboard.loadMore} className="font-semibold underline underline-offset-2">Try again</button>
             </div>
           )}
-          <div className="mt-9 flex flex-col items-center gap-3">
-            <p className="text-xs text-muted">Showing {dashboard.bookmarks.length} of {dashboard.pagination.totalElements}</p>
+          <div className="mt-8 flex flex-col items-center gap-3">
+            <p className="text-xs tabular-nums text-muted">Showing {dashboard.bookmarks.length} of {dashboard.pagination.totalElements}</p>
             {canLoadMore && (
-              <button type="button" disabled={dashboard.loadingMore} onClick={dashboard.loadMore} className="rounded-xl border border-line bg-white px-5 py-3 text-sm font-semibold text-ink transition hover:border-[#ccd3c9] hover:bg-[#fbfcf9] disabled:opacity-60">
+              <button type="button" disabled={dashboard.loadingMore} onClick={dashboard.loadMore} className="button-secondary min-w-48">
                 {dashboard.loadingMore ? 'Loading more…' : 'Load more bookmarks'}
               </button>
             )}

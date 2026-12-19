@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
 function cleanOptional(value) {
   const trimmed = value.trim();
@@ -19,7 +20,11 @@ export default function BookmarkFormDialog({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [fieldErrors, setFieldErrors] = useState({});
+  const dialogRef = useRef(null);
   const editing = Boolean(bookmark);
+  useDialogFocus(dialogRef, true, () => {
+    if (!saving) onClose();
+  });
 
   useEffect(() => {
     setUrl(bookmark?.url || '');
@@ -31,13 +36,6 @@ export default function BookmarkFormDialog({
     setFieldErrors({});
   }, [bookmark, defaultCollectionId]);
 
-  useEffect(() => {
-    const handleKeyDown = (event) => {
-      if (event.key === 'Escape' && !saving) onClose();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [saving, onClose]);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -75,7 +73,7 @@ export default function BookmarkFormDialog({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-ink/40 p-3 sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && !saving && onClose()}>
-      <section role="dialog" aria-modal="true" aria-labelledby="bookmark-form-title" className="my-auto w-full max-w-xl rounded-3xl bg-white p-5 shadow-2xl sm:p-8">
+      <section ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="bookmark-form-title" tabIndex={-1} className="dialog-surface my-auto max-w-xl p-5 sm:p-8">
         <div className="flex items-start justify-between gap-4">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.16em] text-accent">Your library</p>
@@ -95,6 +93,7 @@ export default function BookmarkFormDialog({
               type="url"
               required
               autoFocus
+              data-dialog-initial
               maxLength={4096}
               value={url}
               onChange={(event) => setUrl(event.target.value)}
