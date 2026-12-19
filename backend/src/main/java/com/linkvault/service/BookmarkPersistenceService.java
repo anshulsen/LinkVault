@@ -27,10 +27,12 @@ import com.linkvault.entity.BookmarkCollection;
 import com.linkvault.entity.Tag;
 import com.linkvault.exception.BadRequestException;
 import com.linkvault.exception.ConcurrentBookmarkUpdateException;
+import com.linkvault.exception.DuplicateBookmarkException;
 import com.linkvault.exception.ResourceNotFoundException;
 import com.linkvault.repository.BookmarkCollectionRepository;
 import com.linkvault.repository.BookmarkRepository;
 import com.linkvault.repository.TagRepository;
+import com.linkvault.url.BookmarkUrlIdentity;
 
 @Service
 public class BookmarkPersistenceService {
@@ -114,14 +116,18 @@ public class BookmarkPersistenceService {
     @Transactional
     public BookmarkResponse create(
             CreateBookmarkRequest request,
+            BookmarkUrlIdentity urlIdentity,
             String title,
             String description,
             String domain,
             String imageUrl
     ) {
+        assertNoDuplicate(urlIdentity, null);
         RelationshipReferences references = resolveRelationships(request.getCollectionId(), request.getTagIds());
         Bookmark bookmark = new Bookmark();
         bookmark.setUrl(request.getUrl());
+        bookmark.setUrlIdentity(urlIdentity.canonicalUrl());
+        bookmark.setUrlFingerprint(urlIdentity.fingerprint());
         bookmark.setTitle(title);
         bookmark.setDescription(description);
         bookmark.setDomain(domain);
@@ -136,6 +142,7 @@ public class BookmarkPersistenceService {
     public BookmarkResponse update(
             UUID id,
             String expectedUrl,
+            BookmarkUrlIdentity urlIdentity,
             UpdateBookmarkRequest request,
             String title,
             String description,
@@ -148,9 +155,12 @@ public class BookmarkPersistenceService {
         if (!java.util.Objects.equals(bookmark.getUrl(), expectedUrl)) {
             throw new ConcurrentBookmarkUpdateException();
         }
+        assertNoDuplicate(urlIdentity, id);
         RelationshipReferences references = resolveRelationships(request.getCollectionId(), request.getTagIds());
 
         bookmark.setUrl(request.getUrl());
+        bookmark.setUrlIdentity(urlIdentity.canonicalUrl());
+        bookmark.setUrlFingerprint(urlIdentity.fingerprint());
         bookmark.setTitle(title);
         bookmark.setDescription(description);
         bookmark.setDomain(domain);
@@ -168,6 +178,23 @@ public class BookmarkPersistenceService {
     @Transactional
     public void delete(UUID id) {
         bookmarkRepository.delete(findBookmark(id));
+    }
+
+    @Transactional(readOnly = true)
+    public BookmarkResponse findByFingerprint(String fingerprint) {
+        Bookmark duplicate = bookmarkRepository.findByUrlFingerprint(fingerprint)
+                .orElseThrow(() -> new IllegalStateException("Conflicting bookmark could not be found."));
+        return toResponse(duplicate);
+    }
+
+    private void assertNoDuplicate(BookmarkUrlIdentity identity, UUID excludedId) {
+        Optional<Bookmark> duplicate = excludedId == null
+                ? bookmarkRepository.findByUrlFingerprint(identity.fingerprint())
+                : bookmarkRepository.findByUrlFingerprintAndIdNot(identity.fingerprint(), excludedId);
+        duplicate.filter(bookmark -> identity.canonicalUrl().equals(bookmark.getUrlIdentity()))
+                .ifPresent(bookmark -> {
+                    throw new DuplicateBookmarkException(toResponse(bookmark));
+                });
     }
 
     private Bookmark findBookmark(UUID id) {

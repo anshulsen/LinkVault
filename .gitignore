@@ -12,10 +12,40 @@
 **/dist/
 **/coverage/
 
-# Other build output
+# Other build output and deployment packages
 **/build/
 *.class
+*.jar
+*.war
+*.zip
 *.log
+*.tmp
+*.temp
+*.swp
+*~
+
+# Local database files and backups
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+
+# Private certificates, signing keys, and publish profiles
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.publishsettings
+**/Properties/PublishProfiles/*.pubxml
+
+# Temporary backend diagnostics
+/backend/integration-error.txt
+
+# Locally generated audit artifact
+/M11-Architecture-Audit.pdf
 
 # IDE and OS files
 .idea/

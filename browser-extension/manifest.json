@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "LinkVault — Save bookmarks",
+  "version": "1.0.0",
+  "description": "Save the current page or a link to your local LinkVault library.",
+  "permissions": [
+    "activeTab",
+    "contextMenus",
+    "storage",
+    "notifications"
+  ],
+  "host_permissions": [
+    "http://localhost:8080/*"
+  ],
+  "background": {
+    "service_worker": "src/service-worker.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Save to LinkVault",
+    "default_popup": "popup.html"
+  }
+}

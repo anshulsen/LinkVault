@@ -24,4 +24,8 @@ public interface BookmarkRepository extends JpaRepository<Bookmark, UUID>, JpaSp
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select bookmark from Bookmark bookmark where bookmark.id = :id")
     Optional<Bookmark> findByIdForUpdate(@Param("id") UUID id);
+
+    Optional<Bookmark> findByUrlFingerprint(String urlFingerprint);
+
+    Optional<Bookmark> findByUrlFingerprintAndIdNot(String urlFingerprint, UUID id);
 }

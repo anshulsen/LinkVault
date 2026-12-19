@@ -10,15 +10,20 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
-
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.JoinTable;
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Generated;
-import org.hibernate.generator.EventType;
+import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.generator.EventType;
+import org.hibernate.type.SqlTypes;
+
+import com.linkvault.url.BookmarkUrlIdentity;
 
 @Entity
 @Table(name = "bookmarks")
@@ -31,6 +36,13 @@ public class Bookmark {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String url;
+
+    @Column(name = "url_identity", nullable = false, columnDefinition = "TEXT")
+    private String urlIdentity;
+
+    @JdbcTypeCode(SqlTypes.CHAR)
+    @Column(name = "url_fingerprint", nullable = false, length = 64, columnDefinition = "CHAR(64)")
+    private String urlFingerprint;
 
     @Column(length = 500)
     private String title;
@@ -67,8 +79,22 @@ public class Bookmark {
     )
     private Set<Tag> tags = new LinkedHashSet<>();
 
+    @PrePersist
+    @PreUpdate
+    void synchronizeUrlIdentity() {
+        if (url != null) {
+            BookmarkUrlIdentity identity = BookmarkUrlIdentity.from(url);
+            urlIdentity = identity.canonicalUrl();
+            urlFingerprint = identity.fingerprint();
+        }
+    }
+
     public UUID getId() {
         return id;
+    }
+
+    public void setId(UUID id) {
+        this.id = id;
     }
 
     public String getUrl() {
@@ -77,6 +103,22 @@ public class Bookmark {
 
     public void setUrl(String url) {
         this.url = url;
+    }
+
+    public String getUrlIdentity() {
+        return urlIdentity;
+    }
+
+    public void setUrlIdentity(String urlIdentity) {
+        this.urlIdentity = urlIdentity;
+    }
+
+    public String getUrlFingerprint() {
+        return urlFingerprint;
+    }
+
+    public void setUrlFingerprint(String urlFingerprint) {
+        this.urlFingerprint = urlFingerprint;
     }
 
     public String getTitle() {

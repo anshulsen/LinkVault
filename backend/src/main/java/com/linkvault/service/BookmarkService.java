@@ -5,6 +5,8 @@ import java.net.URISyntaxException;
 import java.util.Objects;
 import java.util.UUID;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +15,8 @@ import com.linkvault.dto.BookmarkPageResponse;
 import com.linkvault.dto.BookmarkResponse;
 import com.linkvault.dto.CreateBookmarkRequest;
 import com.linkvault.dto.UpdateBookmarkRequest;
+import com.linkvault.exception.DuplicateBookmarkException;
+import com.linkvault.url.BookmarkUrlIdentity;
 
 @Service
 public class BookmarkService {
@@ -50,6 +54,7 @@ public class BookmarkService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public BookmarkResponse create(CreateBookmarkRequest request) {
         urlValidator.validate(request.getUrl());
+        BookmarkUrlIdentity urlIdentity = BookmarkUrlIdentity.from(request.getUrl());
         BookmarkMetadata metadata = safelyExtract(request.getUrl());
         String domain = domainFor(request.getUrl(), metadata);
         String title = request.getTitle() != null ? request.getTitle() : metadata.title();
@@ -57,7 +62,18 @@ public class BookmarkService {
                 ? request.getDescription()
                 : metadata.description();
 
-        return persistenceService.create(request, title, description, domain, metadata.imageUrl());
+        try {
+            return persistenceService.create(
+                    request,
+                    urlIdentity,
+                    title,
+                    description,
+                    domain,
+                    metadata.imageUrl()
+            );
+        } catch (DataIntegrityViolationException exception) {
+            throw translateFingerprintConflict(exception, urlIdentity);
+        }
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -65,6 +81,7 @@ public class BookmarkService {
         String previousUrl = persistenceService.getUrl(id);
         urlValidator.validate(request.getUrl());
         boolean urlChanged = !Objects.equals(previousUrl, request.getUrl());
+        BookmarkUrlIdentity urlIdentity = BookmarkUrlIdentity.from(request.getUrl());
 
         BookmarkMetadata metadata = urlChanged
                 ? safelyExtract(request.getUrl())
@@ -77,20 +94,46 @@ public class BookmarkService {
                 ? request.getDescription()
                 : urlChanged ? metadata.description() : null;
 
-        return persistenceService.update(
+        try {
+            return persistenceService.update(
                 id,
                 previousUrl,
+                urlIdentity,
                 request,
                 title,
                 description,
                 domain,
                 metadata.imageUrl(),
                 urlChanged
-        );
+            );
+        } catch (DataIntegrityViolationException exception) {
+            throw translateFingerprintConflict(exception, urlIdentity);
+        }
     }
 
     public void delete(UUID id) {
         persistenceService.delete(id);
+    }
+
+    private RuntimeException translateFingerprintConflict(
+            DataIntegrityViolationException exception,
+            BookmarkUrlIdentity identity
+    ) {
+        Throwable cause = exception;
+        while (cause != null) {
+            if (cause instanceof ConstraintViolationException violation
+                    && "uq_bookmarks_url_fingerprint".equals(violation.getConstraintName())) {
+                try {
+                    return new DuplicateBookmarkException(
+                            persistenceService.findByFingerprint(identity.fingerprint())
+                    );
+                } catch (RuntimeException lookupFailure) {
+                    return new DuplicateBookmarkException(null);
+                }
+            }
+            cause = cause.getCause();
+        }
+        return exception;
     }
 
     private BookmarkMetadata safelyExtract(String url) {

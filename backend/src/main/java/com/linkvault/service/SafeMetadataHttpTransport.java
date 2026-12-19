@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetAddress;
+import java.net.SocketException;
 import java.net.URI;
 import java.net.UnknownHostException;
 import java.util.Arrays;
@@ -82,7 +83,9 @@ public class SafeMetadataHttpTransport implements MetadataHttpTransport {
                 .disableRedirectHandling()
                 .disableContentCompression()
                 .build()) {
-            try (CloseableHttpResponse response = client.execute(request)) {
+            CloseableHttpResponse response = client.execute(request);
+            boolean responseAbandoned = false;
+            try {
                 int status = response.getCode();
                 String contentType = response.getFirstHeader("Content-Type") == null
                         ? null
@@ -92,6 +95,7 @@ public class SafeMetadataHttpTransport implements MetadataHttpTransport {
                         : response.getFirstHeader("Location").getValue();
 
                 if (isRedirect(status) || status < 200 || status >= 300 || !isHtml(contentType)) {
+                    responseAbandoned = true;
                     request.cancel();
                     return new MetadataHttpResponse(status, contentType, location, new byte[0]);
                 }
@@ -101,14 +105,24 @@ public class SafeMetadataHttpTransport implements MetadataHttpTransport {
                     return new MetadataHttpResponse(status, contentType, location, new byte[0]);
                 }
                 if (entity.getContentLength() > MAX_RESPONSE_BYTES) {
+                    responseAbandoned = true;
                     request.cancel();
                     throw new IOException("Metadata response exceeds the configured size limit.");
                 }
                 try {
                     return new MetadataHttpResponse(status, contentType, location, readBounded(entity.getContent()));
                 } catch (IOException exception) {
+                    responseAbandoned = true;
                     request.cancel();
                     throw exception;
+                }
+            } finally {
+                try {
+                    response.close();
+                } catch (SocketException exception) {
+                    if (!responseAbandoned) {
+                        throw exception;
+                    }
                 }
             }
         } finally {

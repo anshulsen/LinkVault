@@ -15,10 +15,14 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 
 import com.linkvault.dto.BookmarkResponse;
 import com.linkvault.dto.CreateBookmarkRequest;
 import com.linkvault.dto.UpdateBookmarkRequest;
+import com.linkvault.exception.DuplicateBookmarkException;
+import com.linkvault.url.BookmarkUrlIdentity;
 
 class BookmarkMetadataOrchestrationTest {
 
@@ -45,13 +49,14 @@ class BookmarkMetadataOrchestrationTest {
         request.setTitle("User title");
         when(metadataExtractor.extract(request.getUrl()))
                 .thenReturn(new BookmarkMetadata("Page title", "Page description", "example.com", "https://example.com/og.png"));
-        when(persistenceService.create(request, "User title", "Page description", "example.com", "https://example.com/og.png"))
+        when(persistenceService.create(request, BookmarkUrlIdentity.from(request.getUrl()), "User title", "Page description", "example.com", "https://example.com/og.png"))
                 .thenReturn(response(id));
 
         bookmarkService.create(request);
 
         verify(persistenceService).create(
                 request,
+                BookmarkUrlIdentity.from(request.getUrl()),
                 "User title",
                 "Page description",
                 "example.com",
@@ -66,12 +71,19 @@ class BookmarkMetadataOrchestrationTest {
         request.setTitle("Manual title");
         request.setDescription("Manual description");
         when(metadataExtractor.extract(request.getUrl())).thenThrow(new IllegalStateException("fetch failed"));
-        when(persistenceService.create(request, "Manual title", "Manual description", "example.com", null))
+        when(persistenceService.create(request, BookmarkUrlIdentity.from(request.getUrl()), "Manual title", "Manual description", "example.com", null))
                 .thenReturn(response(UUID.randomUUID()));
 
         bookmarkService.create(request);
 
-        verify(persistenceService).create(request, "Manual title", "Manual description", "example.com", null);
+        verify(persistenceService).create(
+                request,
+                BookmarkUrlIdentity.from(request.getUrl()),
+                "Manual title",
+                "Manual description",
+                "example.com",
+                null
+        );
     }
 
     @Test
@@ -79,13 +91,23 @@ class BookmarkMetadataOrchestrationTest {
         UUID id = UUID.randomUUID();
         UpdateBookmarkRequest request = updateRequest("https://example.com/article");
         when(persistenceService.getUrl(id)).thenReturn(request.getUrl());
-        when(persistenceService.update(id, request.getUrl(), request, null, null, "example.com", null, false))
+        when(persistenceService.update(id, request.getUrl(), BookmarkUrlIdentity.from(request.getUrl()), request, null, null, "example.com", null, false))
                 .thenReturn(response(id));
 
         bookmarkService.update(id, request);
 
         verifyNoInteractions(metadataExtractor);
-        verify(persistenceService).update(id, request.getUrl(), request, null, null, "example.com", null, false);
+        verify(persistenceService).update(
+                id,
+                request.getUrl(),
+                BookmarkUrlIdentity.from(request.getUrl()),
+                request,
+                null,
+                null,
+                "example.com",
+                null,
+                false
+        );
     }
 
     @Test
@@ -99,6 +121,7 @@ class BookmarkMetadataOrchestrationTest {
         when(persistenceService.update(
                         id,
                         "https://old.example/article",
+                        BookmarkUrlIdentity.from(request.getUrl()),
                         request,
                         "Explicit title",
                         null,
@@ -114,6 +137,7 @@ class BookmarkMetadataOrchestrationTest {
         verify(persistenceService).update(
                         id,
                         "https://old.example/article",
+                        BookmarkUrlIdentity.from(request.getUrl()),
                         request,
                         "Explicit title",
                         null,
@@ -131,12 +155,95 @@ class BookmarkMetadataOrchestrationTest {
         when(metadataExtractor.extract(request.getUrl())).thenReturn(
                 new BookmarkMetadata("Page title", "Description", oversizedDomain, null)
         );
-        when(persistenceService.create(request, "Page title", "Description", null, null))
+        when(persistenceService.create(
+                request,
+                BookmarkUrlIdentity.from(request.getUrl()),
+                "Page title",
+                "Description",
+                null,
+                null
+        ))
                 .thenReturn(response(UUID.randomUUID()));
 
         bookmarkService.create(request);
 
-        verify(persistenceService).create(request, "Page title", "Description", null, null);
+        verify(persistenceService).create(
+                request,
+                BookmarkUrlIdentity.from(request.getUrl()),
+                "Page title",
+                "Description",
+                null,
+                null
+        );
+    }
+
+    @Test
+    void databaseFingerprintRaceBecomesStructuredDuplicateConflict() {
+        CreateBookmarkRequest request = new CreateBookmarkRequest();
+        request.setUrl("https://example.com/raced");
+        BookmarkUrlIdentity identity = BookmarkUrlIdentity.from(request.getUrl());
+        BookmarkResponse existing = response(UUID.randomUUID());
+        ConstraintViolationException violation = mock(ConstraintViolationException.class);
+        when(violation.getConstraintName()).thenReturn("uq_bookmarks_url_fingerprint");
+        DataIntegrityViolationException databaseConflict = new DataIntegrityViolationException(
+                "constraint conflict",
+                violation
+        );
+        when(metadataExtractor.extract(request.getUrl())).thenReturn(BookmarkMetadata.unavailable("example.com"));
+        when(persistenceService.create(request, identity, null, null, "example.com", null))
+                .thenThrow(databaseConflict);
+        when(persistenceService.findByFingerprint(identity.fingerprint())).thenReturn(existing);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bookmarkService.create(request))
+                .isInstanceOfSatisfying(DuplicateBookmarkException.class, exception ->
+                        assertThat(exception.getExistingBookmark()).isEqualTo(existing));
+    }
+
+    @Test
+    void databaseConflictStillReturns409WhenWinningRowDisappearsBeforeLookup() {
+        CreateBookmarkRequest request = new CreateBookmarkRequest();
+        request.setUrl("https://example.com/deleted-during-race");
+        BookmarkUrlIdentity identity = BookmarkUrlIdentity.from(request.getUrl());
+        ConstraintViolationException violation = mock(ConstraintViolationException.class);
+        when(violation.getConstraintName()).thenReturn("uq_bookmarks_url_fingerprint");
+        when(metadataExtractor.extract(request.getUrl())).thenReturn(BookmarkMetadata.unavailable("example.com"));
+        when(persistenceService.create(request, identity, null, null, "example.com", null))
+                .thenThrow(new DataIntegrityViolationException("constraint conflict", violation));
+        when(persistenceService.findByFingerprint(identity.fingerprint()))
+                .thenThrow(new IllegalStateException("row was removed concurrently"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bookmarkService.create(request))
+                .isInstanceOfSatisfying(DuplicateBookmarkException.class, exception ->
+                        assertThat(exception.getExistingBookmark()).isNull());
+    }
+
+    @Test
+    void urlChangingPutDatabaseRaceBecomesDuplicateConflict() {
+        UUID id = UUID.randomUUID();
+        String oldUrl = "https://old.example/article";
+        UpdateBookmarkRequest request = updateRequest("https://new.example/article");
+        BookmarkUrlIdentity identity = BookmarkUrlIdentity.from(request.getUrl());
+        BookmarkResponse existing = response(UUID.randomUUID());
+        ConstraintViolationException violation = mock(ConstraintViolationException.class);
+        when(violation.getConstraintName()).thenReturn("uq_bookmarks_url_fingerprint");
+        when(persistenceService.getUrl(id)).thenReturn(oldUrl);
+        when(metadataExtractor.extract(request.getUrl())).thenReturn(BookmarkMetadata.unavailable("new.example"));
+        when(persistenceService.update(
+                id,
+                oldUrl,
+                identity,
+                request,
+                null,
+                null,
+                "new.example",
+                null,
+                true
+        )).thenThrow(new DataIntegrityViolationException("constraint conflict", violation));
+        when(persistenceService.findByFingerprint(identity.fingerprint())).thenReturn(existing);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> bookmarkService.update(id, request))
+                .isInstanceOfSatisfying(DuplicateBookmarkException.class, exception ->
+                        assertThat(exception.getExistingBookmark()).isEqualTo(existing));
     }
 
     @Test

@@ -17,6 +17,8 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import com.linkvault.dto.BookmarkResponse;
+
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
@@ -53,6 +55,24 @@ public class ApiExceptionHandler {
     })
     public ResponseEntity<ProblemDetail> handleUnreadableRequest(Exception exception) {
         return problem(HttpStatus.BAD_REQUEST, "Request parameters or body are invalid.");
+    }
+
+    @ExceptionHandler(DuplicateBookmarkException.class)
+    public ResponseEntity<ProblemDetail> handleDuplicateBookmark(DuplicateBookmarkException exception) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "A bookmark with this URL already exists."
+        );
+        detail.setProperty("code", "duplicate_bookmark");
+        BookmarkResponse existingBookmark = exception.getExistingBookmark();
+        if (existingBookmark != null) {
+            Map<String, Object> existing = new LinkedHashMap<>();
+            existing.put("id", existingBookmark.id());
+            existing.put("url", existingBookmark.url());
+            existing.put("collectionId", existingBookmark.collectionId());
+            detail.setProperty("existingBookmark", existing);
+        }
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(detail);
     }
 
     @ExceptionHandler(ConcurrentBookmarkUpdateException.class)

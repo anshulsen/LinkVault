@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light" />
+    <title>Save to LinkVault</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="src/popup.js"></script>
+  </head>
+  <body>
+    <main class="popup" aria-labelledby="popup-title">
+      <header class="header">
+        <span class="brand-mark" aria-hidden="true">↗</span>
+        <div>
+          <p class="eyebrow">YOUR READING SPACE</p>
+          <h1 id="popup-title">Save to LinkVault</h1>
+        </div>
+      </header>
+
+      <section class="page-preview" aria-label="Page to save">
+        <span class="preview-label">CURRENT PAGE</span>
+        <h2 id="page-title" class="page-title">Loading page…</h2>
+        <a id="page-url" class="page-url" target="_blank" rel="noreferrer"></a>
+      </section>
+
+      <div class="custom-link-field">
+        <label class="field-label" for="custom-url">Or paste a link</label>
+        <input
+          id="custom-url"
+          class="custom-url-input"
+          type="text"
+          inputmode="url"
+          autocomplete="url"
+          autocapitalize="off"
+          spellcheck="false"
+          placeholder="https://example.com/article"
+          aria-describedby="custom-url-help custom-url-error"
+        />
+        <p id="custom-url-help" class="field-help">Leave blank to save the current page shown above.</p>
+        <p id="custom-url-error" class="url-error" role="alert" hidden></p>
+        <p id="save-target" class="target-hint" aria-live="polite">Saving the current page.</p>
+      </div>
+
+      <label class="field-label" for="collection-select">Save in</label>
+      <select id="collection-select" class="collection-select" aria-label="Choose a collection">
+        <option value="">Inbox</option>
+      </select>
+
+      <button id="save-button" class="save-button" type="button" disabled>
+        <span aria-hidden="true">＋</span> Save bookmark
+      </button>
+
+      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
+      <button id="open-existing" class="open-button" type="button" hidden>Open saved page</button>
+
+      <footer class="footer">Metadata is added by your local LinkVault backend.</footer>
+    </main>
+  </body>
+</html>

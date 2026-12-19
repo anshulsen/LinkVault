@@ -2,6 +2,8 @@ package com.linkvault.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.AdditionalMatchers.aryEq;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -58,8 +60,8 @@ class BookmarkMetadataExtractorTest {
         assertThat(metadata.domain()).isEqualTo("example.com");
         assertThat(metadata.imageUrl()).isEqualTo("https://example.com/assets/preview.png");
         verify(transport).get(
-                        URI.create("https://example.com/guide/start"),
-                        PUBLIC_ADDRESS,
+                        eq(URI.create("https://example.com/guide/start")),
+                        aryEq(PUBLIC_ADDRESS),
                         any(MetadataFetchDeadline.class)
                 );
     }
@@ -128,7 +130,7 @@ class BookmarkMetadataExtractorTest {
                 transport
         );
         when(transport.get(
-                URI.create("https://example.com/start"),
+                eq(URI.create("https://example.com/start")),
                 any(InetAddress[].class),
                 any(MetadataFetchDeadline.class)
         )).thenReturn(new MetadataHttpResponse(
@@ -151,12 +153,12 @@ class BookmarkMetadataExtractorTest {
     @Test
     void validatesAndFetchesEveryRedirectDestination() throws Exception {
         when(transport.get(
-                URI.create("https://example.com/start"),
+                eq(URI.create("https://example.com/start")),
                 any(InetAddress[].class),
                 any(MetadataFetchDeadline.class)
         )).thenReturn(new MetadataHttpResponse(302, null, "/final", new byte[0]));
         when(transport.get(
-                URI.create("https://example.com/final"),
+                eq(URI.create("https://example.com/final")),
                 any(InetAddress[].class),
                 any(MetadataFetchDeadline.class)
         )).thenReturn(htmlResponse("<title>Redirected</title>"));
@@ -165,12 +167,12 @@ class BookmarkMetadataExtractorTest {
 
         assertThat(metadata.title()).isEqualTo("Redirected");
         verify(transport).get(
-                URI.create("https://example.com/start"),
+                eq(URI.create("https://example.com/start")),
                 any(InetAddress[].class),
                 any(MetadataFetchDeadline.class)
         );
         verify(transport).get(
-                URI.create("https://example.com/final"),
+                eq(URI.create("https://example.com/final")),
                 any(InetAddress[].class),
                 any(MetadataFetchDeadline.class)
         );
@@ -195,7 +197,7 @@ class BookmarkMetadataExtractorTest {
     void ignoresOversizedMockedResponseAndTimedOutFetch() throws Exception {
         byte[] oversized = new byte[SafeMetadataHttpTransport.MAX_RESPONSE_BYTES + 1];
         when(transport.get(
-                URI.create("https://example.com/large"),
+                eq(URI.create("https://example.com/large")),
                 any(InetAddress[].class),
                 any(MetadataFetchDeadline.class)
         )).thenReturn(new MetadataHttpResponse(200, "text/html", null, oversized));

@@ -43,6 +43,7 @@ class BookmarkPersistenceServiceTest {
         assertThatThrownBy(() -> persistenceService.update(
                 id,
                 "https://example.com/old-url",
+                com.linkvault.url.BookmarkUrlIdentity.from("https://example.com/old-url"),
                 new com.linkvault.dto.UpdateBookmarkRequest(),
                 null,
                 null,

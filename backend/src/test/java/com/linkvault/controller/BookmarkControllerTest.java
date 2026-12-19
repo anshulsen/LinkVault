@@ -26,6 +26,7 @@ import com.linkvault.dto.BookmarkPageResponse;
 import com.linkvault.dto.BookmarkResponse;
 import com.linkvault.exception.ApiExceptionHandler;
 import com.linkvault.exception.BadRequestException;
+import com.linkvault.exception.DuplicateBookmarkException;
 import com.linkvault.exception.ResourceNotFoundException;
 import com.linkvault.service.BookmarkSearchCriteria;
 import com.linkvault.service.BookmarkService;
@@ -144,6 +145,37 @@ class BookmarkControllerTest {
                 .andExpect(jsonPath("$.id").value(id.toString()))
                 .andExpect(jsonPath("$.url").value("https://example.com/article"))
                 .andExpect(jsonPath("$.tags").isArray());
+    }
+
+    @Test
+    void duplicateCreateReturnsStructuredConflictWithExistingBookmark() throws Exception {
+        UUID existingId = UUID.randomUUID();
+        UUID collectionId = UUID.randomUUID();
+        BookmarkResponse existing = new BookmarkResponse(
+                existingId,
+                "https://example.com/article",
+                "Article",
+                null,
+                "example.com",
+                null,
+                false,
+                collectionId,
+                List.of(),
+                Instant.parse("2026-01-01T00:00:00Z"),
+                Instant.parse("2026-01-01T00:00:00Z")
+        );
+        when(bookmarkService.create(org.mockito.ArgumentMatchers.any()))
+                .thenThrow(new DuplicateBookmarkException(existing));
+
+        mockMvc.perform(post("/api/bookmarks")
+                        .contentType("application/json")
+                        .content("{\"url\":\"https://example.com/article\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.code").value("duplicate_bookmark"))
+                .andExpect(jsonPath("$.existingBookmark.id").value(existingId.toString()))
+                .andExpect(jsonPath("$.existingBookmark.url").value("https://example.com/article"))
+                .andExpect(jsonPath("$.existingBookmark.collectionId").value(collectionId.toString()));
     }
 
     @Test

@@ -28,6 +28,7 @@ import com.linkvault.entity.Bookmark;
 import com.linkvault.entity.BookmarkCollection;
 import com.linkvault.entity.Tag;
 import com.linkvault.exception.BadRequestException;
+import com.linkvault.exception.DuplicateBookmarkException;
 import com.linkvault.exception.ResourceNotFoundException;
 import com.linkvault.repository.BookmarkCollectionRepository;
 import com.linkvault.repository.BookmarkRepository;
@@ -107,6 +108,7 @@ class BookmarkServiceTest {
 
         var response = persistenceService.create(
                 request,
+                com.linkvault.url.BookmarkUrlIdentity.from(request.getUrl()),
                 "Spring Boot",
                 "Framework description",
                 "example.com",
@@ -119,6 +121,79 @@ class BookmarkServiceTest {
         assertThat(response.collectionId()).isEqualTo(collectionId);
         assertThat(response.tags()).extracting(tagResponse -> tagResponse.id()).containsExactly(tagId);
         assertThat(response.isFavorite()).isFalse();
+    }
+
+    @Test
+    void duplicateUrlReturnsExistingBookmarkAndItsCollection() {
+        UUID existingId = UUID.randomUUID();
+        UUID collectionId = UUID.randomUUID();
+        String existingUrl = "https://example.com/";
+        var identity = com.linkvault.url.BookmarkUrlIdentity.from("HTTPS://EXAMPLE.COM:443");
+        BookmarkCollection collection = mock(BookmarkCollection.class);
+        when(collection.getId()).thenReturn(collectionId);
+        Bookmark existing = new Bookmark();
+        existing.setUrl(existingUrl);
+        existing.setUrlIdentity(identity.canonicalUrl());
+        existing.setUrlFingerprint(identity.fingerprint());
+        existing.setCollection(collection);
+        existing.setId(existingId);
+        when(bookmarkRepository.findByUrlFingerprint(identity.fingerprint())).thenReturn(Optional.of(existing));
+
+        CreateBookmarkRequest request = new CreateBookmarkRequest();
+        request.setUrl("HTTPS://EXAMPLE.COM:443");
+
+        assertThatThrownBy(() -> persistenceService.create(
+                request,
+                identity,
+                null,
+                null,
+                "example.com",
+                null
+        ))
+                .isInstanceOfSatisfying(DuplicateBookmarkException.class, exception -> {
+                    assertThat(exception.getExistingBookmark().id()).isEqualTo(existingId);
+                    assertThat(exception.getExistingBookmark().url()).isEqualTo(existingUrl);
+                    assertThat(exception.getExistingBookmark().collectionId()).isEqualTo(collectionId);
+                });
+
+        verify(bookmarkRepository, never()).saveAndFlush(any(Bookmark.class));
+    }
+
+    @Test
+    void updateRejectsUrlAlreadyOwnedByAnotherBookmarkBeforeChangingRelationships() {
+        UUID bookmarkId = UUID.randomUUID();
+        UUID duplicateId = UUID.randomUUID();
+        Bookmark current = new Bookmark();
+        current.setUrl("https://old.example/");
+        Bookmark duplicate = new Bookmark();
+        duplicate.setId(duplicateId);
+        duplicate.setUrl("https://existing.example/path");
+        var identity = com.linkvault.url.BookmarkUrlIdentity.from(duplicate.getUrl());
+        duplicate.setUrlIdentity(identity.canonicalUrl());
+        duplicate.setUrlFingerprint(identity.fingerprint());
+        when(bookmarkRepository.findByIdForUpdate(bookmarkId)).thenReturn(Optional.of(current));
+        when(bookmarkRepository.findByUrlFingerprintAndIdNot(identity.fingerprint(), bookmarkId))
+                .thenReturn(Optional.of(duplicate));
+
+        UpdateBookmarkRequest request = new UpdateBookmarkRequest();
+        request.setUrl("https://EXISTING.example:443/path");
+        request.setIsFavorite(false);
+
+        assertThatThrownBy(() -> persistenceService.update(
+                bookmarkId,
+                "https://old.example/",
+                com.linkvault.url.BookmarkUrlIdentity.from(request.getUrl()),
+                request,
+                null,
+                null,
+                "existing.example",
+                null,
+                true
+        )).isInstanceOfSatisfying(DuplicateBookmarkException.class, exception ->
+                assertThat(exception.getExistingBookmark().id()).isEqualTo(duplicateId));
+
+        assertThat(current.getUrl()).isEqualTo("https://old.example/");
+        verify(bookmarkRepository, never()).saveAndFlush(any(Bookmark.class));
     }
 
     @Test
@@ -160,6 +235,7 @@ class BookmarkServiceTest {
         var response = persistenceService.update(
                 bookmarkId,
                 "https://old.example/",
+                com.linkvault.url.BookmarkUrlIdentity.from(request.getUrl()),
                 request,
                 null,
                 null,
@@ -206,6 +282,7 @@ class BookmarkServiceTest {
         assertThatThrownBy(() -> persistenceService.update(
                 bookmarkId,
                 "https://original.example/",
+                com.linkvault.url.BookmarkUrlIdentity.from(request.getUrl()),
                 request,
                 request.getTitle(),
                 request.getDescription(),
