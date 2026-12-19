@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Icon from './Icon.jsx';
 import { useDialogFocus } from '../hooks/useDialogFocus.js';
 
@@ -6,6 +6,67 @@ function BrandMark() {
   return (
     <div className="flex h-10 w-10 items-center justify-center rounded-control bg-accent text-white shadow-sm">
       <Icon name="bookmark" size={19} strokeWidth={1.9} />
+    </div>
+  );
+}
+
+function CollectionActions({ collection, onRename, onDelete, onClose }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+  const triggerRef = useRef(null);
+  const menuId = `collection-actions-${collection.id}`;
+
+  useEffect(() => {
+    if (!open) return undefined;
+
+    const closeOnOutsideClick = (event) => {
+      if (!containerRef.current?.contains(event.target)) setOpen(false);
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener('pointerdown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
+  const runAction = (callback) => {
+    setOpen(false);
+    callback(collection);
+    onClose?.();
+  };
+
+  return (
+    <div ref={containerRef} className="relative shrink-0">
+      <button
+        ref={triggerRef}
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        aria-label={`Actions for ${collection.name}`}
+        aria-expanded={open}
+        aria-controls={menuId}
+        className="icon-button h-11 w-11 opacity-100 md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100"
+      >
+        <Icon name="more" size={18} />
+      </button>
+      {open && (
+        <div id={menuId} role="group" aria-label={`${collection.name} collection actions`} className="absolute right-0 top-full z-20 mt-1 w-40 rounded-control border border-line bg-surface p-1.5 shadow-card-hover">
+          <button type="button" onClick={() => runAction(onRename)} className="button-quiet min-h-10 w-full justify-start px-2.5 text-left text-sm">
+            Rename
+          </button>
+          <button type="button" onClick={() => runAction(onDelete)} className="button-quiet min-h-10 w-full justify-start px-2.5 text-left text-sm text-danger hover:bg-danger-soft hover:text-danger">
+            Delete
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -18,6 +79,12 @@ function SidebarContents({
   onSelectFavorites,
   onSelectCollection,
   onAddToCollection,
+  onCreateCollection,
+  onRenameCollection,
+  onDeleteCollection,
+  collectionsLoading,
+  collectionError,
+  onRetryCollections,
   onClose,
 }) {
   const select = (callback, value) => {
@@ -28,7 +95,7 @@ function SidebarContents({
   const navSelected = 'bg-accent-soft font-semibold text-accent';
   const navIdle = 'text-muted-strong hover:bg-surface hover:text-ink';
 
-  const collectionItem = (id, name, icon, selected) => (
+  const collectionItem = (id, name, icon, selected, collection = null) => (
     <div key={id || 'inbox'} className="group flex items-center gap-1">
       <button
         type="button"
@@ -43,7 +110,7 @@ function SidebarContents({
       <button
         type="button"
         onClick={() => {
-          onAddToCollection(id);
+          onAddToCollection(id === 'inbox' ? null : id);
           onClose?.();
         }}
         className="icon-button h-11 w-11 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
@@ -52,6 +119,14 @@ function SidebarContents({
       >
         <Icon name="plus" size={16} />
       </button>
+      {collection && (
+        <CollectionActions
+          collection={collection}
+          onRename={onRenameCollection}
+          onDelete={onDeleteCollection}
+          onClose={onClose}
+        />
+      )}
     </div>
   );
 
@@ -90,9 +165,14 @@ function SidebarContents({
       <div className="mt-8 flex min-h-0 flex-1 flex-col">
         <div className="flex items-center justify-between px-3 pb-2">
           <p className="section-label">Collections</p>
-          <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted" aria-label={`${collections.length} collections`}>
-            {collections.length}
-          </span>
+          <div className="flex items-center gap-1.5">
+            <span className="rounded-full bg-surface-soft px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted" aria-label={`${collections.length} collections`}>
+              {collections.length}
+            </span>
+            <button type="button" onClick={() => { onCreateCollection(); onClose?.(); }} className="icon-button h-9 w-9" aria-label="Create collection" title="Create collection">
+              <Icon name="plus" size={16} />
+            </button>
+          </div>
         </div>
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pb-4">
           {collectionItem('inbox', 'Inbox', 'inbox', selectedCollectionId === 'inbox')}
@@ -101,9 +181,17 @@ function SidebarContents({
             collection.name,
             'folder',
             selectedCollectionId === collection.id,
+            collection,
           ))}
-          {collections.length === 0 && (
-            <p className="px-3 py-3 text-xs leading-5 text-muted">No collections yet. Save links to Inbox for now.</p>
+          {collectionsLoading && <p role="status" className="px-3 py-3 text-xs text-muted">Loading collections…</p>}
+          {collectionError && (
+            <div role="alert" className="mx-2 rounded-control border border-danger/20 bg-danger-soft p-3 text-xs text-danger">
+              <p>{collectionError}</p>
+              <button type="button" onClick={onRetryCollections} className="mt-2 font-semibold underline underline-offset-2">Try again</button>
+            </div>
+          )}
+          {!collectionsLoading && !collectionError && collections.length === 0 && (
+            <p className="px-3 py-3 text-xs leading-5 text-muted">No collections yet. Create one to organize your bookmarks.</p>
           )}
         </div>
       </div>
@@ -125,7 +213,19 @@ export default function Sidebar({
   onSelectFavorites,
   onSelectCollection,
   onAddToCollection,
+  onCreateCollection,
+  onRenameCollection,
+  onDeleteCollection,
+  collectionsLoading,
+  collectionError,
+  onRetryCollections,
   onClose,
+  desktopWidth = 264,
+  minDesktopWidth = 220,
+  maxDesktopWidth = 380,
+  resizingDesktop = false,
+  onResizeStart,
+  onResizeKeyDown,
 }) {
   const mobileDialogRef = useRef(null);
   useDialogFocus(mobileDialogRef, mobileOpen, onClose);
@@ -137,12 +237,37 @@ export default function Sidebar({
     onSelectFavorites,
     onSelectCollection,
     onAddToCollection,
+    onCreateCollection,
+    onRenameCollection,
+    onDeleteCollection,
+    collectionsLoading,
+    collectionError,
+    onRetryCollections,
   };
 
   return (
     <>
-      <aside className="sticky top-0 hidden h-screen w-[256px] shrink-0 flex-col border-r border-line bg-canvas px-5 py-6 md:flex">
+      <aside
+        id="desktop-navigation-sidebar"
+        style={{ width: `${desktopWidth}px`, flexBasis: `${desktopWidth}px` }}
+        className="sticky top-0 hidden h-screen shrink-0 flex-col border-r border-line bg-canvas px-5 py-6 md:flex"
+      >
         <SidebarContents {...contentProps} />
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={minDesktopWidth}
+          aria-valuemax={maxDesktopWidth}
+          aria-valuenow={desktopWidth}
+          aria-controls="desktop-navigation-sidebar"
+          tabIndex={0}
+          onPointerDown={onResizeStart}
+          onKeyDown={onResizeKeyDown}
+          className={`group/resize absolute -right-1.5 top-0 z-40 flex h-full w-3 touch-none cursor-col-resize items-center justify-center outline-none transition-colors duration-motion-fast hover:bg-accent/5 focus-visible:bg-accent/5 ${resizingDesktop ? 'bg-accent/5' : ''}`}
+        >
+          <span className="h-10 w-[3px] rounded-full bg-line-strong transition-colors duration-motion-fast group-hover/resize:bg-accent group-focus-visible/resize:bg-accent" />
+        </div>
       </aside>
 
       {mobileOpen && (

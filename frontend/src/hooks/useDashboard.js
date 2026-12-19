@@ -5,7 +5,12 @@ import {
   listBookmarks,
   updateBookmark as updateBookmarkRequest,
 } from '../api/bookmarks.js';
-import { listAllCollections } from '../api/collections.js';
+import {
+  createCollection as createCollectionRequest,
+  deleteCollection as deleteCollectionRequest,
+  listAllCollections,
+  updateCollection as updateCollectionRequest,
+} from '../api/collections.js';
 import { listTags } from '../api/tags.js';
 
 const PAGE_SIZE = 20;
@@ -23,6 +28,8 @@ function pageState(page) {
 export function useDashboard() {
   const [bookmarks, setBookmarks] = useState([]);
   const [collections, setCollections] = useState([]);
+  const [collectionsLoading, setCollectionsLoading] = useState(true);
+  const [collectionError, setCollectionError] = useState('');
   const [tags, setTags] = useState([]);
   const [tagError, setTagError] = useState('');
   const [pagination, setPagination] = useState({ page: 0, size: PAGE_SIZE, totalElements: 0, totalPages: 0 });
@@ -38,6 +45,7 @@ export function useDashboard() {
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [updatingFavorites, setUpdatingFavorites] = useState(() => new Set());
   const generation = useRef(0);
+  const collectionsGeneration = useRef(0);
   const loadMoreController = useRef(null);
   const loadingMoreRef = useRef(false);
 
@@ -53,16 +61,35 @@ export function useDashboard() {
     return () => window.clearTimeout(timer);
   }, [searchText]);
 
+  const refreshCollections = useCallback(async () => {
+    const requestGeneration = ++collectionsGeneration.current;
+    setCollectionsLoading(true);
+    setCollectionError('');
+    try {
+      const items = await listAllCollections();
+      if (requestGeneration === collectionsGeneration.current) setCollections(items);
+      return items;
+    } catch (requestError) {
+      if (requestGeneration === collectionsGeneration.current) {
+        setCollectionError(requestError.message || 'Could not load collections.');
+      }
+      return null;
+    } finally {
+      if (requestGeneration === collectionsGeneration.current) setCollectionsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
-    listAllCollections()
-      .then((items) => { if (active) setCollections(items); })
-      .catch((requestError) => { if (active) setError(requestError.message || 'Could not load collections.'); });
+    refreshCollections();
     listTags()
       .then((items) => { if (active) { setTags(items); setTagError(''); } })
       .catch((requestError) => { if (active) setTagError(requestError.message || 'Could not load tags.'); });
-    return () => { active = false; };
-  }, []);
+    return () => {
+      active = false;
+      collectionsGeneration.current += 1;
+    };
+  }, [refreshCollections]);
 
   useEffect(() => {
     const requestGeneration = ++generation.current;
@@ -161,6 +188,27 @@ export function useDashboard() {
     refresh();
   }, [refresh]);
 
+  const addCollection = useCallback(async (request) => {
+    const created = await createCollectionRequest(request);
+    await refreshCollections();
+    refresh();
+    return created;
+  }, [refresh, refreshCollections]);
+
+  const editCollection = useCallback(async (id, request) => {
+    const updated = await updateCollectionRequest(id, request);
+    await refreshCollections();
+    refresh();
+    return updated;
+  }, [refresh, refreshCollections]);
+
+  const removeCollection = useCallback(async (id) => {
+    await deleteCollectionRequest(id);
+    await refreshCollections();
+    setCollectionId((selectedId) => selectedId === id ? 'inbox' : selectedId);
+    refresh();
+  }, [refresh, refreshCollections]);
+
   const toggleFavorite = useCallback(async (bookmark) => {
     setUpdatingFavorites((current) => new Set(current).add(bookmark.id));
     try {
@@ -196,6 +244,8 @@ export function useDashboard() {
   return {
     bookmarks,
     collections,
+    collectionsLoading,
+    collectionError,
     tags,
     tagError,
     pagination,
@@ -210,6 +260,7 @@ export function useDashboard() {
     activeFilterCount,
     updatingFavorites,
     refresh,
+    refreshCollections,
     loadMore,
     setSearch,
     setCollectionFilter,
@@ -219,6 +270,9 @@ export function useDashboard() {
     addBookmark,
     editBookmark,
     removeBookmark,
+    addCollection,
+    editCollection,
+    removeCollection,
     toggleFavorite,
   };
 }

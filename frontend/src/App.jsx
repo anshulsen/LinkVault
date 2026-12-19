@@ -3,6 +3,8 @@ import AppShell from './components/AppShell.jsx';
 import BookmarkFilters from './components/BookmarkFilters.jsx';
 import BookmarkFormDialog from './components/BookmarkFormDialog.jsx';
 import BookmarkGrid from './components/BookmarkGrid.jsx';
+import CollectionDialog from './components/CollectionDialog.jsx';
+import DeleteCollectionDialog from './components/DeleteCollectionDialog.jsx';
 import DeleteConfirmationDialog from './components/DeleteConfirmationDialog.jsx';
 import { EmptyState, ErrorState, LoadingState, NoResultsState } from './components/StateMessage.jsx';
 import { useDashboard } from './hooks/useDashboard.js';
@@ -15,6 +17,10 @@ export default function App() {
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
   const [favoriteError, setFavoriteError] = useState('');
+  const [collectionDialog, setCollectionDialog] = useState(null);
+  const [pendingCollectionDelete, setPendingCollectionDelete] = useState(null);
+  const [deletingCollection, setDeletingCollection] = useState(false);
+  const [collectionDeleteError, setCollectionDeleteError] = useState('');
 
   const openCreate = (collectionId = null) => {
     setForm({ bookmark: null, collectionId });
@@ -23,6 +29,37 @@ export default function App() {
 
   const openEdit = (bookmark) => setForm({ bookmark, collectionId: null });
   const closeForm = () => setForm(null);
+  const openCreateCollection = () => setCollectionDialog({ collection: null });
+  const openRenameCollection = (collection) => setCollectionDialog({ collection });
+  const closeCollectionDialog = () => setCollectionDialog(null);
+
+  const saveCollection = async (request) => {
+    if (collectionDialog?.collection) {
+      await dashboard.editCollection(collectionDialog.collection.id, request);
+    } else {
+      await dashboard.addCollection(request);
+    }
+    setCollectionDialog(null);
+  };
+
+  const askToDeleteCollection = (collection) => {
+    setPendingCollectionDelete(collection);
+    setCollectionDeleteError('');
+  };
+
+  const confirmDeleteCollection = async () => {
+    if (!pendingCollectionDelete) return;
+    setDeletingCollection(true);
+    setCollectionDeleteError('');
+    try {
+      await dashboard.removeCollection(pendingCollectionDelete.id);
+      setPendingCollectionDelete(null);
+    } catch (error) {
+      setCollectionDeleteError(error.message || 'Could not delete this collection.');
+    } finally {
+      setDeletingCollection(false);
+    }
+  };
 
   const saveBookmark = async (request) => {
     if (form?.bookmark) {
@@ -96,6 +133,12 @@ export default function App() {
       onSelectCollection={dashboard.setCollectionFilter}
       mobileMenuOpen={mobileMenuOpen}
       onAddToCollection={openCreate}
+      onCreateCollection={openCreateCollection}
+      onRenameCollection={openRenameCollection}
+      onDeleteCollection={askToDeleteCollection}
+      collectionsLoading={dashboard.collectionsLoading}
+      collectionError={dashboard.collectionError}
+      onRetryCollections={dashboard.refreshCollections}
       onCloseMenu={() => setMobileMenuOpen(false)}
       onOpenMenu={() => setMobileMenuOpen(true)}
       pageTitle={pageTitle}
@@ -186,6 +229,21 @@ export default function App() {
         error={deleteError}
         onCancel={() => setPendingDelete(null)}
         onConfirm={confirmDelete}
+      />
+      {collectionDialog && (
+        <CollectionDialog
+          key={collectionDialog.collection?.id || 'new-collection'}
+          collection={collectionDialog.collection}
+          onClose={closeCollectionDialog}
+          onSave={saveCollection}
+        />
+      )}
+      <DeleteCollectionDialog
+        collection={pendingCollectionDelete}
+        busy={deletingCollection}
+        error={collectionDeleteError}
+        onCancel={() => setPendingCollectionDelete(null)}
+        onConfirm={confirmDeleteCollection}
       />
     </AppShell>
   );
