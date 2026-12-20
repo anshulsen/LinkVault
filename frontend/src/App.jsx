@@ -1,5 +1,5 @@
 import { SignIn, SignUp, useAuth } from '@clerk/react';
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { setAuthTokenProvider } from './api/client.js';
 import AppShell from './components/AppShell.jsx';
 import BookmarkFilters from './components/BookmarkFilters.jsx';
@@ -11,9 +11,21 @@ import DeleteConfirmationDialog from './components/DeleteConfirmationDialog.jsx'
 import { EmptyState, ErrorState, LoadingState, NoResultsState } from './components/StateMessage.jsx';
 import { useDashboard } from './hooks/useDashboard.js';
 
+function getAuthViewFromLocation() {
+  return new URLSearchParams(window.location.search).get('auth') === 'sign-up'
+    ? 'sign-up'
+    : 'sign-in';
+}
+
 export default function App() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
-  const [authView, setAuthView] = useState('sign-in');
+  const [authView, setAuthView] = useState(getAuthViewFromLocation);
+
+  useEffect(() => {
+    const syncAuthView = () => setAuthView(getAuthViewFromLocation());
+    window.addEventListener('popstate', syncAuthView);
+    return () => window.removeEventListener('popstate', syncAuthView);
+  }, []);
 
   useLayoutEffect(() => {
     setAuthTokenProvider(isSignedIn ? getToken : null);
@@ -36,7 +48,13 @@ export default function App() {
             {authView === 'sign-in' ? 'New to LinkVault?' : 'Already have an account?'}{' '}
             <button
               className="font-semibold text-ink underline underline-offset-4"
-              onClick={() => setAuthView((view) => view === 'sign-in' ? 'sign-up' : 'sign-in')}
+              onClick={() => {
+                const nextView = authView === 'sign-in' ? 'sign-up' : 'sign-in';
+                const url = new URL(window.location.href);
+                url.searchParams.set('auth', nextView);
+                window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`);
+                setAuthView(nextView);
+              }}
               type="button"
             >
               {authView === 'sign-in' ? 'Create an account' : 'Sign in'}

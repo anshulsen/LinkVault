@@ -10,7 +10,12 @@ const proxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     {publishableKey ? (
-      <ClerkProvider publishableKey={publishableKey} proxyUrl={proxyUrl || undefined}>
+      <ClerkProvider
+        publishableKey={publishableKey}
+        proxyUrl={proxyUrl || undefined}
+        signInUrl="/?auth=sign-in"
+        signUpUrl="/?auth=sign-up"
+      >
         <App />
       </ClerkProvider>
     ) : (

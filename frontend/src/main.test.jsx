@@ -30,5 +30,7 @@ describe('ClerkProvider production proxy configuration', () => {
     expect(clerkProvider.type).toBe('clerk-provider');
     expect(clerkProvider.props.publishableKey).toBe('pk_live_test_publishable');
     expect(clerkProvider.props.proxyUrl).toBe(PRODUCTION_PROXY_URL);
+    expect(clerkProvider.props.signInUrl).toBe('/?auth=sign-in');
+    expect(clerkProvider.props.signUpUrl).toBe('/?auth=sign-up');
   });
 });

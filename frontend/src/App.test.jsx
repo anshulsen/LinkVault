@@ -7,8 +7,8 @@ import { setAuthTokenProvider } from './api/client.js';
 import { useDashboard } from './hooks/useDashboard.js';
 
 vi.mock('@clerk/react', () => ({
-  SignIn: () => <div data-testid="clerk-sign-in" />,
-  SignUp: () => <div data-testid="clerk-sign-up" />,
+  SignIn: ({ routing }) => <div data-testid="clerk-sign-in" data-routing={routing} />,
+  SignUp: ({ routing }) => <div data-testid="clerk-sign-up" data-routing={routing} />,
   useAuth: vi.fn(),
 }));
 
@@ -61,6 +61,7 @@ function dashboardState() {
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   setAuthTokenProvider(null);
   vi.clearAllMocks();
 });
@@ -75,12 +76,30 @@ describe('App authentication gate', () => {
 
     render(<App />);
 
-    expect(screen.getByTestId('clerk-sign-in')).toBeTruthy();
+    expect(screen.getByTestId('clerk-sign-in').dataset.routing).toBe('hash');
     expect(screen.queryByTestId('dashboard-shell')).toBeNull();
     expect(useDashboard).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
-    expect(screen.getByTestId('clerk-sign-up')).toBeTruthy();
+    expect(screen.getByTestId('clerk-sign-up').dataset.routing).toBe('hash');
+    expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
+    expect(window.location.search).toBe('?auth=sign-up');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    expect(screen.getByTestId('clerk-sign-in').dataset.routing).toBe('hash');
+    expect(window.location.search).toBe('?auth=sign-in');
+  });
+
+  it('opens sign-up on direct navigation and keeps it after a page reload', () => {
+    window.history.replaceState(null, '', '/?auth=sign-up');
+    useAuth.mockReturnValue({ isLoaded: true, isSignedIn: false, getToken: vi.fn() });
+
+    const { unmount } = render(<App />);
+    expect(screen.getByTestId('clerk-sign-up').dataset.routing).toBe('hash');
+    unmount();
+
+    render(<App />);
+    expect(screen.getByTestId('clerk-sign-up').dataset.routing).toBe('hash');
     expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
   });
 
