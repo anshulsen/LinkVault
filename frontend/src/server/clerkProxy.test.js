@@ -90,11 +90,14 @@ describe('Clerk Frontend API proxy', () => {
     expect(new URL(fetchImpl.mock.calls[0][0]).pathname).toBe('/');
   });
 
-  it('rewrites Clerk Frontend API redirects back through the configured proxy URL', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(new Response(null, {
+  it('removes stale compression headers and rewrites compressed Clerk redirects', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('decoded redirect body', {
       status: 302,
       headers: {
         Location: 'https://frontend-api.clerk.dev/v1/client/handshake?redirect_url=%2Fhome',
+        'Content-Type': 'text/plain',
+        'Content-Encoding': 'br',
+        'Content-Length': '86237',
       },
     }));
 
@@ -107,6 +110,58 @@ describe('Clerk Frontend API proxy', () => {
     expect(response.headers.get('Location')).toBe(
       'https://linkvault-beta-tawny.vercel.app/__clerk/v1/client/handshake?redirect_url=%2Fhome',
     );
+    expect(response.headers.has('Content-Encoding')).toBe(false);
+    expect(response.headers.has('Content-Length')).toBe(false);
+    expect(response.headers.get('Content-Type')).toBe('text/plain');
+    expect(await response.text()).toBe('decoded redirect body');
+  });
+
+  it('removes Brotli encoding and length headers from the decoded upstream body', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response('decoded Clerk JavaScript', {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/javascript',
+        'Content-Encoding': 'br',
+        'Content-Length': '86237',
+        'Cache-Control': 'public, max-age=60',
+        ETag: '"clerk-js"',
+      },
+    }));
+
+    const response = await proxyClerkRequest(makeRequest(), {
+      env: proxyEnvironment,
+      fetchImpl,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.has('Content-Encoding')).toBe(false);
+    expect(response.headers.has('Content-Length')).toBe(false);
+    expect(response.headers.get('Content-Type')).toBe('application/javascript');
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=60');
+    expect(response.headers.get('ETag')).toBe('"clerk-js"');
+    expect(await response.text()).toBe('decoded Clerk JavaScript');
+  });
+
+  it('preserves representation encoding and length metadata for HEAD responses', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(new Response(null, {
+      status: 200,
+      headers: {
+        'Content-Type': 'application/javascript',
+        'Content-Encoding': 'br',
+        'Content-Length': '86237',
+      },
+    }));
+
+    const response = await proxyClerkRequest(makeRequest({ method: 'HEAD' }), {
+      env: proxyEnvironment,
+      fetchImpl,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toBeNull();
+    expect(response.headers.get('Content-Encoding')).toBe('br');
+    expect(response.headers.get('Content-Length')).toBe('86237');
+    expect(fetchImpl.mock.calls[0][1].method).toBe('HEAD');
   });
 
   it('passes Clerk error responses through without changing their status or body', async () => {

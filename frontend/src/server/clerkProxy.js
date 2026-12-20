@@ -2,6 +2,7 @@ import { isIP } from 'node:net';
 
 const CLERK_FRONTEND_API_ORIGIN = 'https://frontend-api.clerk.dev';
 const CLERK_PATH_QUERY_PARAMETER = '__linkvault_clerk_path';
+const AUTO_DECOMPRESSED_ENCODINGS = new Set(['br', 'deflate', 'gzip']);
 const HOP_BY_HOP_HEADERS = new Set([
   'connection',
   'keep-alive',
@@ -15,6 +16,9 @@ const HOP_BY_HOP_HEADERS = new Set([
   'host',
   'content-length',
 ]);
+const RESPONSE_HOP_BY_HOP_HEADERS = new Set(
+  [...HOP_BY_HOP_HEADERS].filter((name) => name !== 'host' && name !== 'content-length'),
+);
 
 function jsonError(status, message) {
   return Response.json({ error: message }, {
@@ -90,18 +94,32 @@ function makeForwardHeaders(requestHeaders, { secretKey, proxyUrl, clientIp }) {
   return headers;
 }
 
-function makeResponseHeaders(upstreamResponse, proxyUrl) {
+function makeResponseHeaders(upstreamResponse, proxyUrl, bodyWasDecompressed) {
   const headers = new Headers();
-  for (const [name, value] of upstreamResponse.headers) {
-    if (name.toLowerCase() !== 'set-cookie') headers.append(name, value);
+  const connectionTokens = (upstreamResponse.headers.get('connection') || '')
+    .split(',')
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean);
+  const excludedHeaders = new Set([...RESPONSE_HOP_BY_HOP_HEADERS, ...connectionTokens]);
+  if (bodyWasDecompressed) {
+    excludedHeaders.add('content-encoding');
+    excludedHeaders.add('content-length');
   }
 
-  const cookies = upstreamResponse.headers.getSetCookie?.();
-  if (cookies?.length) {
-    for (const cookie of cookies) headers.append('Set-Cookie', cookie);
-  } else {
-    const cookie = upstreamResponse.headers.get('set-cookie');
-    if (cookie) headers.append('Set-Cookie', cookie);
+  for (const [name, value] of upstreamResponse.headers) {
+    if (name.toLowerCase() !== 'set-cookie' && !excludedHeaders.has(name.toLowerCase())) {
+      headers.append(name, value);
+    }
+  }
+
+  if (!excludedHeaders.has('set-cookie')) {
+    const cookies = upstreamResponse.headers.getSetCookie?.();
+    if (cookies?.length) {
+      for (const cookie of cookies) headers.append('Set-Cookie', cookie);
+    } else {
+      const cookie = upstreamResponse.headers.get('set-cookie');
+      if (cookie) headers.append('Set-Cookie', cookie);
+    }
   }
 
   const location = headers.get('location');
@@ -166,12 +184,21 @@ export async function proxyClerkRequest(request, {
     return jsonError(502, 'Could not connect to the Clerk Frontend API.');
   }
 
-  const body = [204, 205, 304].includes(upstreamResponse.status)
-    ? null
-    : upstreamResponse.body;
+  const responseHasNoBody = request.method === 'HEAD'
+    || [204, 205, 304].includes(upstreamResponse.status)
+    || upstreamResponse.body === null;
+  const bodyWasDecompressed = !responseHasNoBody
+    && AUTO_DECOMPRESSED_ENCODINGS.has(
+      upstreamResponse.headers.get('content-encoding')?.trim().toLowerCase(),
+    );
+  const body = responseHasNoBody ? null : upstreamResponse.body;
   return new Response(body, {
     status: upstreamResponse.status,
     statusText: upstreamResponse.statusText,
-    headers: makeResponseHeaders(upstreamResponse, configuration.proxyUrl),
+    headers: makeResponseHeaders(
+      upstreamResponse,
+      configuration.proxyUrl,
+      bodyWasDecompressed,
+    ),
   });
 }
