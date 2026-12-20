@@ -1,4 +1,6 @@
-export const LINKVAULT_API_ORIGIN = 'http://localhost:8080';
+import { API_ORIGIN } from './config.js';
+
+export const LINKVAULT_API_ORIGIN = API_ORIGIN;
 export const DUPLICATE_CODE = 'duplicate_bookmark';
 
 export class LinkVaultApiError extends Error {
@@ -10,10 +12,12 @@ export class LinkVaultApiError extends Error {
   }
 }
 
-export async function fetchCollections(fetchImpl = fetch) {
+export async function fetchCollections(fetchImpl = fetch, token = null) {
   const firstPage = await requestJson(
     `${LINKVAULT_API_ORIGIN}/api/collections?page=0&size=100`,
     fetchImpl,
+    {},
+    token,
   );
   const collections = [...(firstPage?.items || [])];
 
@@ -21,6 +25,8 @@ export async function fetchCollections(fetchImpl = fetch) {
     const nextPage = await requestJson(
       `${LINKVAULT_API_ORIGIN}/api/collections?page=${page}&size=100`,
       fetchImpl,
+      {},
+      token,
     );
     collections.push(...(nextPage?.items || []));
   }
@@ -28,7 +34,7 @@ export async function fetchCollections(fetchImpl = fetch) {
   return collections;
 }
 
-export async function saveBookmark({ url, collectionId = null }, fetchImpl = fetch) {
+export async function saveBookmark({ url, collectionId = null }, fetchImpl = fetch, token = null) {
   const body = { url };
   if (collectionId) body.collectionId = collectionId;
 
@@ -36,22 +42,27 @@ export async function saveBookmark({ url, collectionId = null }, fetchImpl = fet
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-  });
+  }, token);
 }
 
-async function requestJson(url, fetchImpl, options = {}) {
+async function requestJson(url, fetchImpl, options = {}, token = null) {
   let response;
   try {
-    response = await fetchImpl(url, options);
+    const headers = new Headers(options.headers || {});
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    response = await fetchImpl(url, { ...options, headers });
   } catch {
-    throw new LinkVaultApiError('Could not connect to LinkVault. Check that the local backend is running.');
+    throw new LinkVaultApiError('Could not connect to LinkVault. Check your connection and try again.');
   }
 
   const problem = await response.json().catch(() => null);
   if (!response.ok) {
+    const authExpired = response.status === 401;
     throw new LinkVaultApiError(
-      problem?.detail || `LinkVault could not complete the request (${response.status}).`,
-      { status: response.status, problem },
+      authExpired
+        ? 'Your LinkVault session has expired. Sign in again to continue.'
+        : problem?.detail || `LinkVault could not complete the request (${response.status}).`,
+      { status: response.status, problem: { ...problem, authExpired } },
     );
   }
 

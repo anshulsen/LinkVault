@@ -41,6 +41,16 @@ describe('BookmarkFilters', () => {
     expect(handlers.onToggleTag).toHaveBeenCalledWith('tag-1');
   });
 
+  it('shows a neutral empty state when the user has no tags', () => {
+    render(<BookmarkFilters {...props} tags={[]} />);
+
+    fireEvent.click(screen.getByText('Tags').closest('summary'));
+
+    expect(screen.getByText('No tags yet')).toBeTruthy();
+    expect(screen.getByText('Tags you add to bookmarks will appear here.')).toBeTruthy();
+    expect(screen.queryByText('Unavailable')).toBeNull();
+  });
+
   it('shows active filter indicators and clears all filters', () => {
     const onClear = vi.fn();
     render(<BookmarkFilters

@@ -1,5 +1,5 @@
-import { UserButton } from '@clerk/react';
 import { useEffect, useRef, useState } from 'react';
+import AccountMenu from './AccountMenu.jsx';
 import Icon from './Icon.jsx';
 import Sidebar from './Sidebar.jsx';
 
@@ -154,7 +154,7 @@ export default function AppShell({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-3">
-              <UserButton />
+              <AccountMenu />
               <button type="button" onClick={() => onAddToCollection(null)} className="button-primary px-3 sm:px-4">
                 <Icon name="plus" size={18} strokeWidth={2} />
                 <span className="hidden sm:inline">Add bookmark</span>

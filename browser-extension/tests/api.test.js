@@ -79,9 +79,39 @@ test('parses the backend duplicate ProblemDetail for popup and context-menu use'
   );
 });
 
-test('reports local backend connection failures without leaking fetch errors', async () => {
+test('sends Clerk bearer tokens without changing the bookmark request body', async () => {
+  let request;
+  await saveBookmark(
+    { url: 'https://example.com/article', collectionId: 'collection-1' },
+    async (url, options) => {
+      request = { url, options };
+      return jsonResponse({ id: 'bookmark-1' }, 201);
+    },
+    'clerk-session-token',
+  );
+
+  assert.equal(request.options.headers.get('Authorization'), 'Bearer clerk-session-token');
+  assert.deepEqual(JSON.parse(request.options.body), {
+    url: 'https://example.com/article',
+    collectionId: 'collection-1',
+  });
+});
+
+test('marks expired Clerk sessions for sign-in recovery', async () => {
+  await assert.rejects(
+    fetchCollections(async () => jsonResponse({ detail: 'Unauthorized' }, 401), 'expired-token'),
+    (error) => {
+      assert.equal(error.status, 401);
+      assert.equal(error.problem.authExpired, true);
+      assert.match(error.message, /session has expired/);
+      return true;
+    },
+  );
+});
+
+test('reports connection failures without exposing fetch internals', async () => {
   await assert.rejects(
     saveBookmark({ url: 'https://example.com' }, async () => { throw new Error('socket details'); }),
-    { message: 'Could not connect to LinkVault. Check that the local backend is running.' },
+    { message: 'Could not connect to LinkVault. Check your connection and try again.' },
   );
 });

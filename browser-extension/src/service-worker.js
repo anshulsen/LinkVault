@@ -1,19 +1,29 @@
 import { fetchCollections, saveBookmark } from './api.js';
+import { getFreshSessionToken } from './auth.js';
 import { DUPLICATE_MESSAGE, duplicateDetails } from './messages.js';
 
 const SAVE_PAGE_MENU_ID = 'linkvault-save-page';
 const SAVE_LINK_MENU_ID = 'linkvault-save-link';
 const duplicateTargets = new Map();
 const DUPLICATE_TARGET_PREFIX = 'notification:duplicate:';
+let sessionTokenProvider = getFreshSessionToken;
+
+export function setSessionTokenProvider(provider) {
+  sessionTokenProvider = typeof provider === 'function' ? provider : getFreshSessionToken;
+}
 
 chrome.runtime.onInstalled.addListener(createContextMenus);
 chrome.runtime.onStartup.addListener(createContextMenus);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (message?.type === 'linkvault:get-collections') {
-    fetchCollections()
+    getSessionToken()
+      .then((token) => {
+        if (!token) throw Object.assign(new Error('Sign in to LinkVault to load your collections.'), { authRequired: true });
+        return fetchCollections(fetch, token);
+      })
       .then((collections) => sendResponse({ ok: true, collections }))
-      .catch((error) => sendResponse({ ok: false, message: error.message }));
+      .catch((error) => sendResponse(errorResponse(error)));
     return true;
   }
 
@@ -71,15 +81,39 @@ async function save(url, collectionId = null) {
   }
 
   try {
-    const bookmark = await saveBookmark({ url, collectionId });
+    const token = await getSessionToken();
+    if (!token) {
+      return { ok: false, authRequired: true, message: 'Sign in to LinkVault to save bookmarks.' };
+    }
+    const bookmark = await saveBookmark({ url, collectionId }, fetch, token);
     return { ok: true, bookmark };
   } catch (error) {
     const existingBookmark = duplicateDetails(error);
     if (existingBookmark) {
       return { ok: false, duplicate: true, message: DUPLICATE_MESSAGE, existingBookmark };
     }
-    return { ok: false, message: error.message };
+    return errorResponse(error);
   }
+}
+
+async function getSessionToken() {
+  try {
+    return await sessionTokenProvider();
+  } catch {
+    return null;
+  }
+}
+
+function errorResponse(error) {
+  const authRequired = error?.status === 401 || error?.problem?.authExpired || error?.authRequired;
+  return {
+    ok: false,
+    authRequired: Boolean(authRequired),
+    duplicate: Boolean(duplicateDetails(error)),
+    message: authRequired
+      ? 'Your LinkVault session has expired. Sign in again to continue.'
+      : error?.message || 'LinkVault could not complete the request.',
+  };
 }
 
 async function saveFromContextMenu(url) {

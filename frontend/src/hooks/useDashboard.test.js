@@ -18,7 +18,7 @@ function jsonResponse(data, status = 200) {
   return { status, ok: status >= 200 && status < 300, json: async () => data };
 }
 
-function setupFetch({ putStatus = 200, initialCollections = [] } = {}) {
+function setupFetch({ putStatus = 200, initialCollections = [], emptyLibrary = false, listStatus = 200 } = {}) {
   const collections = [...initialCollections];
   const fetchMock = vi.fn(async (url, options = {}) => {
     const path = String(url);
@@ -41,8 +41,14 @@ function setupFetch({ putStatus = 200, initialCollections = [] } = {}) {
       return { status: 204, ok: true };
     }
     if (options.method === 'PUT') return jsonResponse(putStatus === 409 ? { detail: 'Conflict' } : bookmark, putStatus);
+    if (listStatus !== 200 && (path.startsWith('/api/bookmarks?')
+      || path.startsWith('/api/collections?') || path === '/api/tags')) {
+      return jsonResponse({ detail: 'Route not found' }, listStatus);
+    }
     if (path.startsWith('/api/bookmarks?')) {
-      return jsonResponse({ items: [bookmark], page: 0, size: 20, totalElements: 1, totalPages: 1 });
+      return emptyLibrary
+        ? jsonResponse({ items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 })
+        : jsonResponse({ items: [bookmark], page: 0, size: 20, totalElements: 1, totalPages: 1 });
     }
     if (path.startsWith('/api/collections?')) {
       return jsonResponse({
@@ -53,7 +59,7 @@ function setupFetch({ putStatus = 200, initialCollections = [] } = {}) {
         totalPages: collections.length ? 1 : 0,
       });
     }
-    if (path === '/api/tags') return jsonResponse([{ id: 'tag-1', name: 'Java' }]);
+    if (path === '/api/tags') return jsonResponse(emptyLibrary ? [] : [{ id: 'tag-1', name: 'Java' }]);
     throw new Error(`Unexpected request ${path}`);
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -63,6 +69,35 @@ function setupFetch({ putStatus = 200, initialCollections = [] } = {}) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe('useDashboard', () => {
+  it('treats successful empty list responses as valid empty state', async () => {
+    const fetchMock = setupFetch({ emptyLibrary: true });
+    const { result } = renderHook(() => useDashboard());
+
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
+      expect(result.current.collectionsLoading).toBe(false);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
+    });
+
+    expect(result.current.bookmarks).toEqual([]);
+    expect(result.current.collections).toEqual([]);
+    expect(result.current.tags).toEqual([]);
+    expect(result.current.error).toBe('');
+    expect(result.current.collectionError).toBe('');
+    expect(result.current.tagError).toBe('');
+  });
+
+  it('keeps genuine list endpoint 404 responses as errors', async () => {
+    setupFetch({ listStatus: 404 });
+    const { result } = renderHook(() => useDashboard());
+
+    await waitFor(() => {
+      expect(result.current.error).toBe('Route not found');
+      expect(result.current.collectionError).toBe('Route not found');
+      expect(result.current.tagError).toBe('Route not found');
+    });
+  });
+
   it('preserves bookmark fields in favorite PUT and refreshes the results', async () => {
     const fetchMock = setupFetch();
     const { result } = renderHook(() => useDashboard());

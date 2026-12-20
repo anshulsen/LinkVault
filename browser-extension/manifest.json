@@ -2,15 +2,22 @@
   "manifest_version": 3,
   "name": "LinkVault — Save bookmarks",
   "version": "1.0.0",
-  "description": "Save the current page or a link to your local LinkVault library.",
+  "description": "Save pages and links to your LinkVault library, organize them into collections, and avoid duplicates.",
+  "icons": {
+    "16": "icon-128.png",
+    "32": "icon-128.png",
+    "48": "icon-128.png",
+    "128": "icon-128.png"
+  },
   "permissions": [
     "activeTab",
     "contextMenus",
     "storage",
-    "notifications"
+    "notifications",
+    "cookies"
   ],
   "host_permissions": [
-    "http://localhost:8080/*"
+    "http://localhost:8080/api/*"
   ],
   "background": {
     "service_worker": "src/service-worker.js",
@@ -18,6 +25,12 @@
   },
   "action": {
     "default_title": "Save to LinkVault",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icon-128.png",
+      "32": "icon-128.png",
+      "48": "icon-128.png",
+      "128": "icon-128.png"
+    }
   }
 }

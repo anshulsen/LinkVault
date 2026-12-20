@@ -4,6 +4,17 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "build": "node scripts/build.js development",
+    "build:production": "node scripts/build.js production",
+    "package:production": "node scripts/build.js production --zip"
+  },
+  "dependencies": {
+    "@clerk/chrome-extension": "^3.1.126"
+  },
+  "devDependencies": {
+    "archiver": "^7.0.1",
+    "dotenv": "^16.6.1",
+    "esbuild": "^0.25.12"
   }
 }

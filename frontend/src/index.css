@@ -32,6 +32,24 @@
   --ease-standard: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: 22 25 22;
+  --color-surface: 30 34 30;
+  --color-surface-soft: 38 43 38;
+  --color-ink: 238 241 235;
+  --color-muted: 166 174 164;
+  --color-muted-strong: 198 204 195;
+  --color-line: 57 64 57;
+  --color-line-strong: 78 87 77;
+  --color-accent: 151 194 157;
+  --color-accent-hover: 174 211 179;
+  --color-accent-soft: 43 62 47;
+  --color-warm: 211 178 122;
+  --color-danger: 242 143 133;
+  --color-danger-soft: 66 39 37;
+}
+
 *,
 *::before,
 *::after {

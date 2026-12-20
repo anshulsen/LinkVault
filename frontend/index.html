@@ -3,8 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f8f5" />
+    <meta name="theme-color" content="#f5f5f1" />
     <meta name="description" content="A calm home for the links worth keeping." />
+    <script>
+      try {
+        const preference = localStorage.getItem('linkvault.theme.preference');
+        const validPreference = ['light', 'dark', 'system'].includes(preference) ? preference : 'system';
+        const systemDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.themePreference = validPreference;
+        document.documentElement.dataset.theme = validPreference === 'system' ? (systemDark ? 'dark' : 'light') : validPreference;
+      } catch {
+        document.documentElement.dataset.theme = 'light';
+        document.documentElement.dataset.themePreference = 'system';
+      }
+    </script>
     <title>LinkVault — Your saved links</title>
   </head>
   <body>

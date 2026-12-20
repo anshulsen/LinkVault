@@ -191,7 +191,13 @@ function SidebarContents({
             </div>
           )}
           {!collectionsLoading && !collectionError && collections.length === 0 && (
-            <p className="px-3 py-3 text-xs leading-5 text-muted">No collections yet. Create one to organize your bookmarks.</p>
+            <div className="mx-2 rounded-control border border-dashed border-line bg-surface/70 p-3">
+              <p className="text-xs font-semibold text-ink">No collections yet</p>
+              <p className="mt-1 text-xs leading-5 text-muted">Give related bookmarks a place of their own. Start with a collection that fits what you love.</p>
+              <button type="button" onClick={onCreateCollection} className="button-quiet mt-2 min-h-9 w-full justify-center border border-line bg-surface px-2 text-xs font-semibold text-accent hover:bg-accent-soft hover:text-accent">
+                Create your first collection
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -200,6 +206,10 @@ function SidebarContents({
         <p className="text-sm font-semibold text-ink">Keep what matters close</p>
         <p className="mt-1.5 text-xs leading-5 text-muted">Save a useful link now. Organize it whenever you like.</p>
       </div>
+      <a className="mt-3 flex min-h-10 items-center gap-2 rounded-control px-3 text-sm font-medium text-muted-strong transition-colors hover:bg-surface hover:text-accent" href="/?page=extension">
+        <Icon name="external" size={16} />
+        Get the Chrome extension
+      </a>
     </>
   );
 }

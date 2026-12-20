@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAuth } from '@clerk/react';
 import App from './App.jsx';
@@ -7,8 +7,26 @@ import { setAuthTokenProvider } from './api/client.js';
 import { useDashboard } from './hooks/useDashboard.js';
 
 vi.mock('@clerk/react', () => ({
-  SignIn: ({ routing }) => <div data-testid="clerk-sign-in" data-routing={routing} />,
-  SignUp: ({ routing }) => <div data-testid="clerk-sign-up" data-routing={routing} />,
+  SignIn: ({ routing, appearance }) => (
+    <div
+      data-testid="clerk-sign-in"
+      data-routing={routing}
+      data-primary-color={appearance?.variables?.colorPrimary}
+      data-input-class={appearance?.elements?.formFieldInput}
+      data-primary-button-class={appearance?.elements?.formButtonPrimary}
+      data-error-class={appearance?.elements?.formFieldError}
+    />
+  ),
+  SignUp: ({ routing, appearance }) => (
+    <div
+      data-testid="clerk-sign-up"
+      data-routing={routing}
+      data-primary-color={appearance?.variables?.colorPrimary}
+      data-input-class={appearance?.elements?.formFieldInput}
+      data-primary-button-class={appearance?.elements?.formButtonPrimary}
+      data-error-class={appearance?.elements?.formFieldError}
+    />
+  ),
   useAuth: vi.fn(),
 }));
 
@@ -63,6 +81,8 @@ afterEach(() => {
   cleanup();
   window.history.replaceState(null, '', '/');
   setAuthTokenProvider(null);
+  vi.clearAllTimers();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -71,17 +91,42 @@ beforeEach(() => {
 });
 
 describe('App authentication gate', () => {
+  it('serves the extension page publicly without waiting for a signed-in dashboard', () => {
+    window.history.replaceState(null, '', '/?page=extension');
+    useAuth.mockReturnValue({ isLoaded: false, isSignedIn: false, getToken: vi.fn() });
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { name: 'Keep the good finds. One click away.' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Download for Chrome' }).getAttribute('href')).toContain('/releases/download/browser-extension-v1.0.0/');
+    expect(screen.getByText('Coming Soon')).toBeTruthy();
+    expect(screen.getByText(/manifest\.json/)).toBeTruthy();
+    expect(useDashboard).not.toHaveBeenCalled();
+  });
+
   it('shows sign-in and lets signed-out users open sign-up without rendering the dashboard', () => {
     useAuth.mockReturnValue({ isLoaded: true, isSignedIn: false, getToken: vi.fn() });
 
     render(<App />);
 
-    expect(screen.getByTestId('clerk-sign-in').dataset.routing).toBe('hash');
+    const signIn = screen.getByTestId('clerk-sign-in');
+    expect(signIn.dataset.routing).toBe('hash');
+    expect(signIn.dataset.primaryColor).toBe('#486b53');
+    expect(signIn.dataset.inputClass).toContain('rounded-control');
+    expect(signIn.dataset.primaryButtonClass).toContain('bg-accent');
+    expect(signIn.dataset.errorClass).toContain('text-danger');
+    expect(screen.getByRole('region', { name: 'LinkVault authentication' }).className).toContain('max-w-[480px]');
     expect(screen.queryByTestId('dashboard-shell')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Explore LinkVault for Chrome' }).getAttribute('href')).toBe('/?page=extension');
     expect(useDashboard).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
-    expect(screen.getByTestId('clerk-sign-up').dataset.routing).toBe('hash');
+    const signUp = screen.getByTestId('clerk-sign-up');
+    expect(signUp.dataset.routing).toBe('hash');
+    expect(signUp.dataset.primaryColor).toBe('#486b53');
+    expect(signUp.dataset.inputClass).toContain('rounded-control');
+    expect(signUp.dataset.primaryButtonClass).toContain('bg-accent');
+    expect(signUp.dataset.errorClass).toContain('text-danger');
     expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
     expect(window.location.search).toBe('?auth=sign-up');
 
@@ -113,13 +158,49 @@ describe('App authentication gate', () => {
     expect(useDashboard).toHaveBeenCalledOnce();
   });
 
-  it('does not show auth or dashboard content before Clerk loads', () => {
+  it('welcomes a new user with an empty bookmark library', () => {
+    useAuth.mockReturnValue({ isLoaded: true, isSignedIn: true, getToken: vi.fn() });
+    useDashboard.mockReturnValue(dashboardState());
+
+    render(<App />);
+
+    expect(screen.getByRole('heading', { name: 'Your library is waiting.' })).toBeTruthy();
+    expect(screen.getByText('Every great collection starts somewhere.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save your first bookmark' })).toBeTruthy();
+  });
+
+  it('delays account loading feedback while keeping auth and dashboard content hidden', () => {
+    vi.useFakeTimers();
     useAuth.mockReturnValue({ isLoaded: false, isSignedIn: false, getToken: vi.fn() });
 
     render(<App />);
 
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.queryByTestId('dashboard-shell')).toBeNull();
+    expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
+
+    act(() => vi.advanceTimersByTime(249));
+    expect(screen.queryByRole('status')).toBeNull();
+
+    act(() => vi.advanceTimersByTime(1));
     expect(screen.getByRole('status').textContent).toContain('Loading your account');
     expect(screen.queryByTestId('dashboard-shell')).toBeNull();
     expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
+  });
+
+  it('cancels the loading indicator when Clerk resolves before the delay', () => {
+    vi.useFakeTimers();
+    useAuth.mockReturnValue({ isLoaded: false, isSignedIn: false, getToken: vi.fn() });
+
+    const { rerender } = render(<App />);
+    expect(screen.queryByRole('status')).toBeNull();
+
+    useAuth.mockReturnValue({ isLoaded: true, isSignedIn: false, getToken: vi.fn() });
+    rerender(<App />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(screen.getByTestId('clerk-sign-in')).toBeTruthy();
+    act(() => vi.advanceTimersByTime(250));
+    expect(screen.queryByRole('status')).toBeNull();
   });
 });

@@ -31,6 +31,20 @@ function renderSidebar(overrides = {}) {
 }
 
 describe('collection sidebar actions', () => {
+  it('links to the public browser extension page', () => {
+    renderSidebar();
+    expect(screen.getByRole('link', { name: 'Get the Chrome extension' }).getAttribute('href')).toBe('/?page=extension');
+  });
+
+  it('offers a first-collection action when the collection list is empty', () => {
+    const onCreateCollection = vi.fn();
+    renderSidebar({ collections: [], onCreateCollection });
+
+    expect(screen.getByText('No collections yet')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create your first collection' }));
+    expect(onCreateCollection).toHaveBeenCalledOnce();
+  });
+
   it('exposes create and Inbox bookmark actions', () => {
     const onCreateCollection = vi.fn();
     const onAddToCollection = vi.fn();

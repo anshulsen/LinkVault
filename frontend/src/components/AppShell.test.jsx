@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppShell from './AppShell.jsx';
 
 vi.mock('@clerk/react', () => ({
-  UserButton: () => <button type="button" aria-label="User account">Account</button>,
+  useUser: () => ({
+    isLoaded: true,
+    user: { fullName: 'Alex Example', primaryEmailAddress: { emailAddress: 'alex@example.com' } },
+  }),
+  useClerk: () => ({ signOut: vi.fn() }),
 }));
 
 afterEach(() => {
@@ -45,8 +49,13 @@ describe('AppShell', () => {
   it('shows the Clerk account control alongside the bookmark action', () => {
     renderShell();
 
-    expect(screen.getByRole('button', { name: 'User account' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open account menu' })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Add bookmark/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Open account menu' }));
+    expect(screen.getByText('Alex Example')).toBeTruthy();
+    expect(screen.getByText('alex@example.com')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
+    expect(screen.getByText('Appearance')).toBeTruthy();
   });
 
   it('opens the add-bookmark flow in Inbox without passing the click event', () => {

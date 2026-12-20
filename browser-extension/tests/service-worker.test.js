@@ -66,16 +66,22 @@ const chromeMock = {
 globalThis.chrome = chromeMock;
 globalThis.fetch = async (url, options) => {
   const result = fetchResponses.shift();
-  fetchRequests.push({ url, body: JSON.parse(options.body) });
+  const body = options.body ? JSON.parse(options.body) : null;
+  fetchRequests.push({
+    url,
+    body,
+    authorization: new Headers(options.headers).get('Authorization'),
+  });
   return {
     ok: result.ok,
     status: result.status,
     json: async () => result.payload,
-    requestBody: JSON.parse(options.body),
+    requestBody: body,
   };
 };
 
-await import('../src/service-worker.js');
+const serviceWorker = await import('../src/service-worker.js');
+serviceWorker.setSessionTokenProvider(async () => 'clerk-session-token');
 
 test('context-menu saves notify on success and duplicate, and duplicate click opens existing URL', async () => {
   chromeMock.runtime.onInstalled.listeners[0]();
@@ -91,6 +97,7 @@ test('context-menu saves notify on success and duplicate, and duplicate click op
     url: 'https://example.com/new',
     collectionId: 'collection-2',
   });
+  assert.equal(fetchRequests[0].authorization, 'Bearer clerk-session-token');
 
   await contextClicked.listeners[0](
     { menuItemId: 'linkvault-save-link', linkUrl: 'https://example.com/saved' },
@@ -102,4 +109,16 @@ test('context-menu saves notify on success and duplicate, and duplicate click op
 
   await notificationClicked.listeners[0](notifications[1].id);
   assert.deepEqual(openedTabs, [{ url: 'https://example.com/saved' }]);
+});
+
+test('refuses collection requests without a valid Clerk session', async () => {
+  serviceWorker.setSessionTokenProvider(async () => null);
+  const requestCount = fetchRequests.length;
+  const response = await new Promise((resolve) => {
+    chromeMock.runtime.onMessage.listeners[0]({ type: 'linkvault:get-collections' }, {}, resolve);
+  });
+
+  assert.equal(response.ok, false);
+  assert.equal(response.authRequired, true);
+  assert.equal(fetchRequests.length, requestCount);
 });

@@ -44,12 +44,12 @@ export function EmptyState({ onAdd }) {
       <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-card bg-accent-soft text-accent" aria-hidden="true">
         <Icon name="bookmark" size={24} />
       </span>
-      <p className="section-label mt-5">Your library starts here</p>
-      <h2 className="mt-2 text-xl font-semibold tracking-[-0.025em] text-ink sm:text-2xl">A fresh page for good finds</h2>
-      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">Save a link and LinkVault will bring its title, description, and preview together for you.</p>
+      <p className="section-label mt-5">A fresh start</p>
+      <h2 className="mt-2 text-xl font-semibold tracking-[-0.025em] text-ink sm:text-2xl">Your library is waiting.</h2>
+      <p className="mx-auto mt-2 max-w-sm text-sm leading-6 text-muted">Every great collection starts somewhere.</p>
       <button type="button" onClick={onAdd} className="button-primary mt-6">
         <Icon name="plus" size={17} strokeWidth={2} />
-        Add your first bookmark
+        Save your first bookmark
       </button>
     </section>
   );

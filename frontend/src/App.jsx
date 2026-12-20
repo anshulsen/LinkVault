@@ -2,6 +2,7 @@ import { SignIn, SignUp, useAuth } from '@clerk/react';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { setAuthTokenProvider } from './api/client.js';
 import AppShell from './components/AppShell.jsx';
+import Icon from './components/Icon.jsx';
 import BookmarkFilters from './components/BookmarkFilters.jsx';
 import BookmarkFormDialog from './components/BookmarkFormDialog.jsx';
 import BookmarkGrid from './components/BookmarkGrid.jsx';
@@ -10,6 +11,40 @@ import DeleteCollectionDialog from './components/DeleteCollectionDialog.jsx';
 import DeleteConfirmationDialog from './components/DeleteConfirmationDialog.jsx';
 import { EmptyState, ErrorState, LoadingState, NoResultsState } from './components/StateMessage.jsx';
 import { useDashboard } from './hooks/useDashboard.js';
+import BrowserExtensionPage from './components/BrowserExtensionPage.jsx';
+
+const AUTH_LOADING_DELAY_MS = 250;
+
+const CLERK_APPEARANCE = {
+  variables: {
+    colorPrimary: '#486b53',
+    colorBackground: 'rgb(var(--color-surface))',
+    colorText: 'rgb(var(--color-ink))',
+    colorTextSecondary: 'rgb(var(--color-muted))',
+    colorInputBackground: 'rgb(var(--color-surface))',
+    colorInputText: 'rgb(var(--color-ink))',
+    colorDanger: 'rgb(var(--color-danger))',
+    borderRadius: '0.75rem',
+    fontFamily: 'inherit',
+  },
+  elements: {
+    rootBox: 'w-full',
+    cardBox: 'w-full',
+    card: 'w-full gap-5 rounded-none border-0 bg-transparent p-0 shadow-none',
+    headerTitle: 'text-xl font-semibold tracking-[-0.025em] text-ink',
+    headerSubtitle: 'text-sm leading-6 text-muted',
+    socialButtonsBlockButton: 'min-h-11 rounded-control border border-line bg-surface text-sm font-semibold text-ink shadow-none transition-colors hover:bg-surface-soft',
+    dividerLine: 'bg-line',
+    dividerText: 'text-xs text-muted',
+    formFieldLabel: 'text-xs font-semibold text-muted-strong',
+    formFieldInput: 'h-11 rounded-control border-line bg-surface text-sm text-ink shadow-none focus:border-accent focus:ring-accent/20',
+    formButtonPrimary: 'min-h-11 rounded-control bg-accent text-sm font-semibold text-white shadow-sm hover:bg-accent-hover',
+    formFieldError: 'text-xs text-danger',
+    alert: 'rounded-control border border-danger/20 bg-danger-soft',
+    alertText: 'text-sm text-danger',
+    footerActionLink: 'font-semibold text-accent hover:text-accent-hover',
+  },
+};
 
 function getAuthViewFromLocation() {
   return new URLSearchParams(window.location.search).get('auth') === 'sign-up'
@@ -20,6 +55,17 @@ function getAuthViewFromLocation() {
 export default function App() {
   const { isLoaded, isSignedIn, getToken } = useAuth();
   const [authView, setAuthView] = useState(getAuthViewFromLocation);
+  const [showAuthLoading, setShowAuthLoading] = useState(false);
+
+  useEffect(() => {
+    if (isLoaded) {
+      setShowAuthLoading(false);
+      return undefined;
+    }
+
+    const timeout = window.setTimeout(() => setShowAuthLoading(true), AUTH_LOADING_DELAY_MS);
+    return () => window.clearTimeout(timeout);
+  }, [isLoaded]);
 
   useEffect(() => {
     const syncAuthView = () => setAuthView(getAuthViewFromLocation());
@@ -32,22 +78,46 @@ export default function App() {
     return () => setAuthTokenProvider(null);
   }, [getToken, isSignedIn]);
 
+  if (new URLSearchParams(window.location.search).get('page') === 'extension') {
+    return <BrowserExtensionPage />;
+  }
+
   if (!isLoaded) {
-    return <main className="px-6 py-20 text-center text-muted" role="status">Loading your account…</main>;
+    if (!showAuthLoading) {
+      return <main aria-busy="true" className="min-h-screen bg-canvas" />;
+    }
+
+    return (
+      <main aria-busy="true" className="grid min-h-screen place-items-center bg-canvas px-4" role="status">
+        <div className="flex items-center gap-3 rounded-control border border-line bg-surface px-4 py-3 text-sm text-muted shadow-sm">
+          <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-line border-t-accent" />
+          <span>Loading your account…</span>
+        </div>
+      </main>
+    );
   }
 
   if (!isSignedIn) {
     return (
-      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-ink">
-        <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
-          <p className="section-label">YOUR PERSONAL LIBRARY</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em]">Welcome to LinkVault</h1>
-          <p className="mb-6 mt-2 text-sm leading-6 text-muted">Sign in to access your saved links, or create an account to get started.</p>
-          {authView === 'sign-in' ? <SignIn routing="hash" /> : <SignUp routing="hash" />}
-          <p className="mt-5 text-center text-sm text-muted">
+      <main className="relative grid min-h-[100svh] place-items-center overflow-hidden bg-canvas px-4 py-8 text-ink sm:px-6 sm:py-12">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-accent/10 to-transparent" />
+        <section aria-label="LinkVault authentication" className="relative w-full max-w-[480px] rounded-card border border-line bg-surface p-5 shadow-card sm:p-8">
+          <header className="mb-7 flex items-center gap-3">
+            <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-control bg-accent text-white shadow-sm">
+              <Icon name="bookmark" size={19} strokeWidth={1.9} />
+            </span>
+            <div>
+              <p className="text-sm font-semibold tracking-[-0.02em] text-ink">LinkVault</p>
+              <p className="mt-0.5 text-xs text-muted">Your personal library</p>
+            </div>
+          </header>
+          {authView === 'sign-in'
+            ? <SignIn appearance={CLERK_APPEARANCE} routing="hash" />
+            : <SignUp appearance={CLERK_APPEARANCE} routing="hash" />}
+          <p className="mt-5 border-t border-line pt-4 text-center text-sm text-muted">
             {authView === 'sign-in' ? 'New to LinkVault?' : 'Already have an account?'}{' '}
             <button
-              className="font-semibold text-ink underline underline-offset-4"
+              className="rounded-sm font-semibold text-accent underline underline-offset-4 hover:text-accent-hover focus-visible:ring-2 focus-visible:ring-accent/30"
               onClick={() => {
                 const nextView = authView === 'sign-in' ? 'sign-up' : 'sign-in';
                 const url = new URL(window.location.href);
@@ -59,6 +129,10 @@ export default function App() {
             >
               {authView === 'sign-in' ? 'Create an account' : 'Sign in'}
             </button>
+          </p>
+          <p className="mt-5 text-center text-sm text-muted">
+            Looking for the browser add-on?{' '}
+            <a className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover" href="/?page=extension">Explore LinkVault for Chrome</a>
           </p>
         </section>
       </main>

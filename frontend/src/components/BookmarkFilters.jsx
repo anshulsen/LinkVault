@@ -78,7 +78,7 @@ export default function BookmarkFilters({
               Tags
               {tagIds.length > 0 && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">{tagIds.length} selected</span>}
             </span>
-            <span className="text-xs font-medium text-muted">{tagError ? 'Unavailable' : tags.length ? 'Show tags' : 'No tags available'}</span>
+            <span className="text-xs font-medium text-muted">{tagError ? 'Unavailable' : tags.length ? 'Show tags' : 'No tags yet'}</span>
           </summary>
           {tagError ? (
             <p role="status" className="mt-2 rounded-control bg-warm/10 px-3 py-2 text-xs text-muted-strong">{tagError}</p>
@@ -96,7 +96,7 @@ export default function BookmarkFilters({
                       className="peer sr-only"
                     />
                     <span className={`inline-flex min-h-9 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors duration-motion-fast peer-focus-visible:ring-4 peer-focus-visible:ring-accent/20 ${checked ? 'border-accent/30 bg-accent-soft text-accent' : 'border-line bg-surface text-muted-strong hover:border-line-strong hover:bg-surface-soft'}`}>
-                      <span className={`flex h-4 w-4 items-center justify-center rounded border ${checked ? 'border-accent bg-accent text-white' : 'border-line-strong bg-white'}`}>
+                      <span className={`flex h-4 w-4 items-center justify-center rounded border ${checked ? 'border-accent bg-accent text-white' : 'border-line-strong bg-surface'}`}>
                         {checked && <Icon name="check" size={12} strokeWidth={2.5} />}
                       </span>
                       {tag.name}
@@ -105,7 +105,7 @@ export default function BookmarkFilters({
                 );
               })}
             </fieldset>
-          ) : <p className="mt-2 text-xs text-muted">No tags available.</p>}
+          ) : <p className="mt-2 text-xs text-muted">Tags you add to bookmarks will appear here.</p>}
         </details>
       </div>
 

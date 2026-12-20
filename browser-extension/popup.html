@@ -3,29 +3,63 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="light" />
+    <meta name="color-scheme" content="light dark" />
     <title>Save to LinkVault</title>
+    <script src="theme-init.js"></script>
     <link rel="stylesheet" href="popup.css" />
-    <script type="module" src="src/popup.js"></script>
+    <script type="module" src="popup.js"></script>
   </head>
   <body>
     <main class="popup" aria-labelledby="popup-title">
       <header class="header">
-        <span class="brand-mark" aria-hidden="true">↗</span>
-        <div>
-          <p class="eyebrow">YOUR READING SPACE</p>
-          <h1 id="popup-title">Save to LinkVault</h1>
+        <div class="brand">
+          <img class="brand-mark" src="icon-128.png" alt="" />
+          <div class="brand-copy">
+            <p class="eyebrow">YOUR PERSONAL LIBRARY</p>
+            <h1 id="popup-title">Save to LinkVault</h1>
+          </div>
         </div>
+        <label class="theme-control">
+          <span class="visually-hidden">Theme preference</span>
+          <select id="theme-select" aria-label="Theme preference">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
       </header>
 
+      <section id="auth-prompt" class="auth-prompt" aria-labelledby="auth-title">
+</section>        <div class="auth-copy">
+          <span class="auth-mark" aria-hidden="true">↗</span>
+          <div>
+            <h2 id="auth-title">Checking your account</h2>
+            <p id="auth-description">Connecting securely to your LinkVault library…</p>
+          </div>
+        </div>
+        <button id="sign-in-button" class="button-primary" type="button" hidden>Sign in to LinkVault</button>
+      </section>
+
+      <section id="account-card" class="account-card" aria-label="Signed-in LinkVault account" hidden>
+        <span class="account-avatar" aria-hidden="true">L</span>
+        <div class="account-copy">
+          <span class="account-name" id="account-name"></span>
+          <span class="account-email" id="account-email"></span>
+        </div>
+        <button id="sign-out-button" class="text-button" type="button">Sign out</button>
+      </section>
+
       <section class="page-preview" aria-label="Page to save">
-        <span class="preview-label">CURRENT PAGE</span>
+        <div class="preview-topline">
+          <span class="preview-label">CURRENT PAGE</span>
+          <span class="preview-indicator" aria-hidden="true"></span>
+        </div>
         <h2 id="page-title" class="page-title">Loading page…</h2>
         <a id="page-url" class="page-url" target="_blank" rel="noreferrer"></a>
       </section>
 
       <div class="custom-link-field">
-        <label class="field-label" for="custom-url">Or paste a link</label>
+        <label class="field-label" for="custom-url">Save a different link</label>
         <input
           id="custom-url"
           class="custom-url-input"
@@ -37,24 +71,29 @@
           placeholder="https://example.com/article"
           aria-describedby="custom-url-help custom-url-error"
         />
-        <p id="custom-url-help" class="field-help">Leave blank to save the current page shown above.</p>
+        <p id="custom-url-help" class="field-help">Leave blank to save the current page.</p>
         <p id="custom-url-error" class="url-error" role="alert" hidden></p>
-        <p id="save-target" class="target-hint" aria-live="polite">Saving the current page.</p>
+        <p id="save-target" class="target-hint" aria-live="polite">Saving the current page shown above.</p>
       </div>
 
-      <label class="field-label" for="collection-select">Save in</label>
-      <select id="collection-select" class="collection-select" aria-label="Choose a collection">
+      <label class="field-label collection-label" for="collection-select">Save in</label>
+      <select id="collection-select" class="collection-select" aria-label="Choose a collection" disabled>
         <option value="">Inbox</option>
       </select>
 
-      <button id="save-button" class="save-button" type="button" disabled>
-        <span aria-hidden="true">＋</span> Save bookmark
+      <button id="save-button" class="button-primary save-button" type="button" disabled>
+        <span id="save-spinner" class="spinner" aria-hidden="true" hidden></span>
+        <span id="save-button-label">Save bookmark</span>
+        <span class="button-arrow" aria-hidden="true">→</span>
       </button>
 
-      <div id="status" class="status" role="status" aria-live="polite" hidden></div>
-      <button id="open-existing" class="open-button" type="button" hidden>Open saved page</button>
+      <div id="status" class="status" role="status" aria-live="polite" aria-atomic="true" hidden></div>
+      <button id="open-existing" class="button-secondary open-button" type="button" hidden>Open saved page</button>
 
-      <footer class="footer">Metadata is added by your local LinkVault backend.</footer>
+      <footer class="footer">
+        <span>Saved privately to your LinkVault library</span>
+        <button id="open-library" class="footer-link" type="button">Open library <span aria-hidden="true">↗</span></button>
+      </footer>
     </main>
   </body>
 </html>

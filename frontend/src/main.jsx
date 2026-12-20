@@ -2,6 +2,7 @@ import React from 'react';
 import { ClerkProvider } from '@clerk/react';
 import { createRoot } from 'react-dom/client';
 import App from './App.jsx';
+import ThemeProvider from './components/ThemeProvider.jsx';
 import './index.css';
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
@@ -16,7 +17,9 @@ createRoot(document.getElementById('root')).render(
         signInUrl="/?auth=sign-in"
         signUpUrl="/?auth=sign-up"
       >
-        <App />
+        <ThemeProvider>
+          <App />
+        </ThemeProvider>
       </ClerkProvider>
     ) : (
       <main className="mx-auto max-w-xl px-6 py-20 text-center text-ink" role="alert">
