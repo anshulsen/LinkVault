@@ -5,11 +5,12 @@ import App from './App.jsx';
 import './index.css';
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
+const proxyUrl = import.meta.env.VITE_CLERK_PROXY_URL;
 
 createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     {publishableKey ? (
-      <ClerkProvider publishableKey={publishableKey}>
+      <ClerkProvider publishableKey={publishableKey} proxyUrl={proxyUrl || undefined}>
         <App />
       </ClerkProvider>
     ) : (
