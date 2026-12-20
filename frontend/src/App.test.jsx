@@ -13,9 +13,14 @@ vi.mock('@clerk/react', () => ({
       data-testid="clerk-sign-in"
       data-routing={routing}
       data-primary-color={appearance?.variables?.colorPrimary}
+      data-background-color={appearance?.variables?.colorBackground}
       data-input-class={appearance?.elements?.formFieldInput}
       data-primary-button-class={appearance?.elements?.formButtonPrimary}
       data-error-class={appearance?.elements?.formFieldError}
+      data-card-class={appearance?.elements?.card}
+      data-header-class={appearance?.elements?.header}
+      data-footer-class={appearance?.elements?.footer}
+      data-logo-class={appearance?.elements?.logoBox}
     />
   ),
   SignUp: ({ routing, appearance }) => (
@@ -23,9 +28,14 @@ vi.mock('@clerk/react', () => ({
       data-testid="clerk-sign-up"
       data-routing={routing}
       data-primary-color={appearance?.variables?.colorPrimary}
+      data-background-color={appearance?.variables?.colorBackground}
       data-input-class={appearance?.elements?.formFieldInput}
       data-primary-button-class={appearance?.elements?.formButtonPrimary}
       data-error-class={appearance?.elements?.formFieldError}
+      data-card-class={appearance?.elements?.card}
+      data-header-class={appearance?.elements?.header}
+      data-footer-class={appearance?.elements?.footer}
+      data-logo-class={appearance?.elements?.logoBox}
     />
   ),
   useAuth: vi.fn(),
@@ -131,26 +141,42 @@ describe('App authentication gate', () => {
 
     const signIn = screen.getByTestId('clerk-sign-in');
     expect(signIn.dataset.routing).toBe('hash');
-    expect(signIn.dataset.primaryColor).toBe('#486b53');
+    expect(signIn.dataset.primaryColor).toBe('rgb(var(--color-accent))');
+    expect(signIn.dataset.backgroundColor).toBe('rgb(var(--color-surface))');
     expect(signIn.dataset.inputClass).toContain('rounded-control');
     expect(signIn.dataset.primaryButtonClass).toContain('bg-accent');
+    expect(signIn.dataset.primaryButtonClass).toContain('text-[rgb(var(--color-canvas))]');
     expect(signIn.dataset.errorClass).toContain('text-danger');
-    expect(screen.getByRole('region', { name: 'LinkVault authentication' }).className).toContain('max-w-[480px]');
+    expect(signIn.dataset.cardClass).toContain('border-0');
+    expect(signIn.dataset.headerClass).toBe('hidden');
+    expect(signIn.dataset.footerClass).toBe('hidden');
+    expect(signIn.dataset.logoClass).toBe('hidden');
+    expect(screen.getByRole('region', { name: 'LinkVault authentication' }).className).toContain('max-w-[420px]');
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy();
+    expect(screen.getAllByText('LinkVault')).toHaveLength(1);
+    expect(screen.queryByText(/New to LinkVault/)).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Explore LinkVault for Chrome' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Privacy' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Terms' })).toBeNull();
     expect(screen.queryByTestId('dashboard-shell')).toBeNull();
-    expect(screen.getByRole('link', { name: 'Explore LinkVault for Chrome' }).getAttribute('href')).toBe('/?page=extension');
     expect(useDashboard).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Create an account' }));
     const signUp = screen.getByTestId('clerk-sign-up');
     expect(signUp.dataset.routing).toBe('hash');
-    expect(signUp.dataset.primaryColor).toBe('#486b53');
+    expect(signUp.dataset.primaryColor).toBe('rgb(var(--color-accent))');
+    expect(signUp.dataset.backgroundColor).toBe('rgb(var(--color-surface))');
     expect(signUp.dataset.inputClass).toContain('rounded-control');
     expect(signUp.dataset.primaryButtonClass).toContain('bg-accent');
     expect(signUp.dataset.errorClass).toContain('text-danger');
+    expect(signUp.dataset.headerClass).toBe('hidden');
+    expect(signUp.dataset.footerClass).toBe('hidden');
+    expect(signUp.dataset.logoClass).toBe('hidden');
+    expect(screen.getByRole('heading', { name: 'Create your account' })).toBeTruthy();
     expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
     expect(window.location.search).toBe('?auth=sign-up');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in instead' }));
     expect(screen.getByTestId('clerk-sign-in').dataset.routing).toBe('hash');
     expect(window.location.search).toBe('?auth=sign-in');
   });

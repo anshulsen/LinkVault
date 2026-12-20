@@ -13,13 +13,13 @@ import { EmptyState, ErrorState, LoadingState, NoResultsState } from './componen
 import { useDashboard } from './hooks/useDashboard.js';
 import BrowserExtensionPage from './components/BrowserExtensionPage.jsx';
 import LegalPage from './components/LegalPage.jsx';
-import SiteFooter from './components/SiteFooter.jsx';
+
 
 const AUTH_LOADING_DELAY_MS = 250;
 
 const CLERK_APPEARANCE = {
   variables: {
-    colorPrimary: '#486b53',
+    colorPrimary: 'rgb(var(--color-accent))',
     colorBackground: 'rgb(var(--color-surface))',
     colorText: 'rgb(var(--color-ink))',
     colorTextSecondary: 'rgb(var(--color-muted))',
@@ -32,19 +32,20 @@ const CLERK_APPEARANCE = {
   elements: {
     rootBox: 'w-full',
     cardBox: 'w-full',
-    card: 'w-full gap-5 rounded-none border-0 bg-transparent p-0 shadow-none',
-    headerTitle: 'text-xl font-semibold tracking-[-0.025em] text-ink',
-    headerSubtitle: 'text-sm leading-6 text-muted',
+    card: 'w-full gap-4 rounded-none border-0 bg-transparent p-0 shadow-none',
+    header: 'hidden',
+    footer: 'hidden',
+    footerPages: 'hidden',
+    logoBox: 'hidden',
     socialButtonsBlockButton: 'min-h-11 rounded-control border border-line bg-surface text-sm font-semibold text-ink shadow-none transition-colors hover:bg-surface-soft',
     dividerLine: 'bg-line',
     dividerText: 'text-xs text-muted',
     formFieldLabel: 'text-xs font-semibold text-muted-strong',
     formFieldInput: 'h-11 rounded-control border-line bg-surface text-sm text-ink shadow-none focus:border-accent focus:ring-accent/20',
-    formButtonPrimary: 'min-h-11 rounded-control bg-accent text-sm font-semibold text-white shadow-sm hover:bg-accent-hover',
+    formButtonPrimary: 'min-h-11 rounded-control bg-accent text-[rgb(var(--color-canvas))] text-sm font-semibold shadow-sm hover:bg-accent-hover',
     formFieldError: 'text-xs text-danger',
     alert: 'rounded-control border border-danger/20 bg-danger-soft',
     alertText: 'text-sm text-danger',
-    footerActionLink: 'font-semibold text-accent hover:text-accent-hover',
   },
 };
 
@@ -104,25 +105,25 @@ export default function App() {
 
   if (!isSignedIn) {
     return (
-      <main className="relative grid min-h-[100svh] place-items-center overflow-hidden bg-canvas px-4 py-8 text-ink sm:px-6 sm:py-12">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-accent/10 to-transparent" />
-        <section aria-label="LinkVault authentication" className="relative w-full max-w-[480px] rounded-card border border-line bg-surface p-5 shadow-card sm:p-8">
-          <header className="mb-7 flex items-center gap-3">
-            <span aria-hidden="true" className="flex h-10 w-10 items-center justify-center rounded-control bg-accent text-white shadow-sm">
+      <main className="grid min-h-[100svh] place-items-center bg-canvas px-4 py-6 text-ink sm:px-6">
+        <section aria-label="LinkVault authentication" className="w-full max-w-[420px] rounded-card border border-line bg-surface p-5 shadow-card sm:p-8">
+          <header className="flex items-center gap-3">
+            <span aria-hidden="true" className="flex h-11 w-11 items-center justify-center rounded-control bg-accent text-[rgb(var(--color-canvas))]">
               <Icon name="bookmark" size={19} strokeWidth={1.9} />
             </span>
-            <div>
-              <p className="text-sm font-semibold tracking-[-0.02em] text-ink">LinkVault</p>
-              <p className="mt-0.5 text-xs text-muted">Your personal library</p>
-            </div>
+            <p className="text-base font-semibold tracking-[-0.02em] text-ink">LinkVault</p>
           </header>
-          {authView === 'sign-in'
-            ? <SignIn appearance={CLERK_APPEARANCE} routing="hash" />
-            : <SignUp appearance={CLERK_APPEARANCE} routing="hash" />}
-          <p className="mt-5 border-t border-line pt-4 text-center text-sm text-muted">
-            {authView === 'sign-in' ? 'New to LinkVault?' : 'Already have an account?'}{' '}
+          <h1 className="mt-7 text-xl font-semibold tracking-[-0.025em] text-ink">
+            {authView === 'sign-in' ? 'Sign in' : 'Create your account'}
+          </h1>
+          <div className="mt-5">
+            {authView === 'sign-in'
+              ? <SignIn appearance={CLERK_APPEARANCE} routing="hash" />
+              : <SignUp appearance={CLERK_APPEARANCE} routing="hash" />}
+          </div>
+          <div className="mt-5 text-center">
             <button
-              className="rounded-sm font-semibold text-accent underline underline-offset-4 hover:text-accent-hover focus-visible:ring-2 focus-visible:ring-accent/30"
+              className="min-h-11 rounded-control px-3 text-sm font-semibold text-accent transition-colors hover:text-accent-hover focus-visible:ring-2 focus-visible:ring-accent/30"
               onClick={() => {
                 const nextView = authView === 'sign-in' ? 'sign-up' : 'sign-in';
                 const url = new URL(window.location.href);
@@ -132,14 +133,9 @@ export default function App() {
               }}
               type="button"
             >
-              {authView === 'sign-in' ? 'Create an account' : 'Sign in'}
+              {authView === 'sign-in' ? 'Create an account' : 'Sign in instead'}
             </button>
-          </p>
-          <p className="mt-5 text-center text-sm text-muted">
-            Looking for the browser add-on?{' '}
-            <a className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover" href="/?page=extension">Explore LinkVault for Chrome</a>
-          </p>
-          <SiteFooter className="mt-6 border-t border-line pt-4" />
+          </div>
         </section>
       </main>
     );
