@@ -32,7 +32,6 @@ export default function BookmarkFilters({
   onClear,
 }) {
   const selectedTagNames = tags.filter((tag) => tagIds.includes(tag.id));
-  const inputClass = 'mt-1.5 h-11 w-full rounded-control border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors duration-motion-fast placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent/10';
 
   return (
     <section aria-label="Bookmark search and filters" className="surface-card mb-6 p-4 sm:p-5">
@@ -46,14 +45,14 @@ export default function BookmarkFilters({
               value={searchText}
               onChange={(event) => onSearch(event.target.value)}
               placeholder="Title, URL, or description"
-              className={`${inputClass} pl-10 pr-3 font-normal`}
+              className="form-control mt-1.5 pl-10 pr-3 font-normal"
             />
           </span>
         </label>
 
         <label className="block min-w-0 text-xs font-semibold text-muted-strong">
           Collection
-          <select value={collectionId} onChange={(event) => onCollectionChange(event.target.value)} className={inputClass}>
+          <select value={collectionId} onChange={(event) => onCollectionChange(event.target.value)} className="form-control mt-1.5">
             <option value="">All collections</option>
             <option value="inbox">Inbox</option>
             {collections.map((collection) => <option key={collection.id} value={collection.id}>{collection.name}</option>)}
@@ -62,7 +61,7 @@ export default function BookmarkFilters({
 
         <label className="block min-w-0 text-xs font-semibold text-muted-strong">
           Favorites
-          <select value={favorite} onChange={(event) => onFavoriteChange(event.target.value)} className={inputClass}>
+          <select value={favorite} onChange={(event) => onFavoriteChange(event.target.value)} className="form-control mt-1.5">
             <option value="">All bookmarks</option>
             <option value="true">Favorites only</option>
             <option value="false">Not favorites</option>

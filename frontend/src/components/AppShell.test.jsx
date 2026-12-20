@@ -56,6 +56,8 @@ describe('AppShell', () => {
     expect(screen.getByText('alex@example.com')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy();
     expect(screen.getByText('Appearance')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe('/privacy');
+    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
   });
 
   it('opens the add-bookmark flow in Inbox without passing the click event', () => {

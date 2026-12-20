@@ -12,6 +12,8 @@ import DeleteConfirmationDialog from './components/DeleteConfirmationDialog.jsx'
 import { EmptyState, ErrorState, LoadingState, NoResultsState } from './components/StateMessage.jsx';
 import { useDashboard } from './hooks/useDashboard.js';
 import BrowserExtensionPage from './components/BrowserExtensionPage.jsx';
+import LegalPage from './components/LegalPage.jsx';
+import SiteFooter from './components/SiteFooter.jsx';
 
 const AUTH_LOADING_DELAY_MS = 250;
 
@@ -82,6 +84,9 @@ export default function App() {
     return <BrowserExtensionPage />;
   }
 
+  if (window.location.pathname === '/privacy') return <LegalPage page="privacy" />;
+  if (window.location.pathname === '/terms') return <LegalPage page="terms" />;
+
   if (!isLoaded) {
     if (!showAuthLoading) {
       return <main aria-busy="true" className="min-h-screen bg-canvas" />;
@@ -134,6 +139,7 @@ export default function App() {
             Looking for the browser add-on?{' '}
             <a className="font-semibold text-accent underline underline-offset-4 hover:text-accent-hover" href="/?page=extension">Explore LinkVault for Chrome</a>
           </p>
+          <SiteFooter className="mt-6 border-t border-line pt-4" />
         </section>
       </main>
     );

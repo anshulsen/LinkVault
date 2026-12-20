@@ -46,11 +46,9 @@ export default function CollectionDialog({ collection, onClose, onSave }) {
     }
   };
 
-  const inputClass = 'mt-1.5 h-11 w-full rounded-control border border-line bg-surface px-3 text-sm text-ink outline-none transition-colors duration-motion-fast placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent/10';
-
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-center justify-center overflow-y-auto bg-ink/40 p-3 sm:p-6"
+      className="fixed inset-0 z-[60] flex items-start justify-center overflow-y-auto overscroll-contain bg-ink/40 p-3 sm:items-center sm:p-6"
       onMouseDown={(event) => event.target === event.currentTarget && !saving && onClose()}
     >
       <section
@@ -59,7 +57,7 @@ export default function CollectionDialog({ collection, onClose, onSave }) {
         aria-modal="true"
         aria-labelledby="collection-dialog-title"
         tabIndex={-1}
-        className="dialog-surface my-auto max-w-lg p-5 sm:p-7"
+        className="dialog-surface dialog-form-surface my-0 w-full max-w-lg p-4 sm:my-auto sm:p-7"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -76,7 +74,7 @@ export default function CollectionDialog({ collection, onClose, onSave }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4 sm:mt-6">
           <div>
             <label htmlFor="collection-name" className="text-sm font-semibold text-ink">Name</label>
             <input
@@ -92,7 +90,7 @@ export default function CollectionDialog({ collection, onClose, onSave }) {
                 setNameError('');
               }}
               placeholder="e.g. Reading list"
-              className={`${inputClass} ${nameError ? 'border-danger focus:border-danger focus:ring-danger/10' : ''}`}
+              className="form-control mt-2"
               aria-invalid={Boolean(nameError)}
               aria-describedby={nameError ? 'collection-name-error' : 'collection-name-hint'}
             />
@@ -112,16 +110,16 @@ export default function CollectionDialog({ collection, onClose, onSave }) {
               rows="3"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="What belongs in this collection?"
-              className={`${inputClass} h-auto resize-y py-3`}
+              placeholder="Add a short description (optional)"
+              className="form-control mt-2"
             />
           </div>
 
           {error && <p role="alert" className="rounded-control border border-danger/20 bg-danger-soft px-3.5 py-3 text-sm text-danger">{error}</p>}
 
           <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:justify-end">
-            <button type="button" disabled={saving} onClick={onClose} className="button-secondary">Cancel</button>
-            <button type="submit" disabled={saving} className="button-primary">
+            <button type="button" disabled={saving} onClick={onClose} className="button-secondary w-full sm:w-auto">Cancel</button>
+            <button type="submit" disabled={saving} className="button-primary w-full sm:w-auto">
               {saving ? 'Saving…' : editing ? 'Save changes' : 'Create collection'}
             </button>
           </div>

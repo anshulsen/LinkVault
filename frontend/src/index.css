@@ -97,6 +97,55 @@ summary:focus-visible,
 }
 
 @layer components {
+  .form-control {
+    @apply block w-full rounded-control border border-line-strong bg-surface px-3.5 py-2.5 text-sm text-ink outline-none transition-colors duration-motion-fast ease-standard placeholder:text-muted focus:border-accent focus:ring-4 focus:ring-accent/10 disabled:cursor-not-allowed disabled:opacity-60;
+    min-height: 2.75rem;
+    color-scheme: inherit;
+  }
+
+  .form-control::placeholder {
+    color: rgb(var(--color-muted));
+    opacity: 1;
+  }
+
+  .form-control[aria-invalid='true'] {
+    border-color: rgb(var(--color-danger));
+  }
+
+  .form-control[aria-invalid='true']:focus {
+    border-color: rgb(var(--color-danger));
+    --tw-ring-color: rgb(var(--color-danger) / 10%);
+  }
+
+  textarea.form-control {
+    min-height: 7rem;
+    resize: vertical;
+    line-height: 1.5rem;
+  }
+
+  select.form-control {
+    padding-right: 2.5rem;
+  }
+
+  select.form-control option {
+    color: rgb(var(--color-ink));
+    background-color: rgb(var(--color-surface));
+  }
+
+  .form-control:-webkit-autofill,
+  .form-control:-webkit-autofill:hover,
+  .form-control:-webkit-autofill:focus {
+    -webkit-text-fill-color: rgb(var(--color-ink));
+    caret-color: rgb(var(--color-ink));
+    -webkit-box-shadow: 0 0 0 1000px rgb(var(--color-surface)) inset;
+    box-shadow: 0 0 0 1000px rgb(var(--color-surface)) inset;
+  }
+
+  .form-control:-moz-autofill {
+    color: rgb(var(--color-ink));
+    box-shadow: 0 0 0 1000px rgb(var(--color-surface)) inset;
+  }
+
   .section-label {
     @apply text-[11px] font-semibold uppercase tracking-[0.13em] text-muted;
   }
@@ -125,8 +174,24 @@ summary:focus-visible,
     @apply w-full rounded-dialog border border-line bg-surface shadow-dialog;
   }
 
+  .dialog-form-surface {
+    max-height: calc(100dvh - 1.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
   .motion-lift {
     @apply transition duration-motion-standard ease-standard hover:-translate-y-0.5 hover:shadow-card-hover;
+  }
+}
+
+:root[data-theme='dark'] .button-primary {
+  color: rgb(var(--color-canvas));
+}
+
+@media (min-width: 640px) {
+  .dialog-form-surface {
+    max-height: calc(100dvh - 3rem);
   }
 }
 

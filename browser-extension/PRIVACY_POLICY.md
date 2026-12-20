@@ -1,34 +1,21 @@
-# LinkVault Browser Extension Privacy Notice (Draft)
+# LinkVault Browser Extension Privacy Summary
 
-> Draft for review. Before publishing, replace the contact placeholder, verify the production service names and retention practices, and host this notice at a stable public URL for the Chrome Web Store listing.
+The full LinkVault privacy policy is available at [linkvault-beta-tawny.vercel.app/privacy](https://linkvault-beta-tawny.vercel.app/privacy). This summary describes the browser extension's current behavior.
 
-**Last updated:** [publication date]
+**Last updated:** December 20, 2026
 
 ## Information the extension handles
 
-When you open the extension, it reads the active tab's title and URL so it can show the page you may save. It does not crawl tabs or collect browsing history. If you choose a context-menu action, it uses the page or link you selected. If you paste a URL, it uses that URL instead.
+When you open the popup, the extension reads the active tab's title and URL to show a preview. It does not crawl tabs or collect browsing history. A context-menu save uses the page or link you selected. The extension sends the selected URL and collection choice to the LinkVault API only when you choose to save; it does not send the page title from the active tab.
 
-When you choose **Save bookmark**, the extension sends the selected URL and optional collection ID to the LinkVault API with a Clerk session token. LinkVault stores the bookmark in the signed-in account and may retrieve page metadata as part of its existing bookmark service. The extension does not send a page to LinkVault merely because you visit it.
+When a bookmark is saved, the backend may request the URL to retrieve page metadata such as its title, description, site name, or preview image. Clerk handles sign-in and session information. The API uses a Clerk session token to associate the bookmark with your account.
 
-Clerk handles authentication and the extension's synchronized session. The Clerk client may store the session data needed to keep you signed in. The extension stores the last-selected collection and notification target locally. Your Light / Dark / System preference is stored in extension-local browser storage.
+The extension stores the last-selected collection, a duplicate-notification target, and your theme preference in browser storage. Clerk may use browser storage or cookies to maintain your session. The extension's production API is hosted on Microsoft Azure; bookmark data is stored in Supabase-hosted PostgreSQL. The website is hosted by Vercel.
 
-## How information is used and shared
+## Your choices and data controls
 
-- LinkVault uses the selected link to create and organize your bookmark and to detect duplicates.
-- Clerk processes authentication and session data so LinkVault can identify your account.
-- The LinkVault backend and its configured database/hosting providers process and store bookmark data to provide the service.
-- The extension source currently includes no advertising or analytics SDK.
-
-Do not publish this section unchanged until the production backend, hosting, database, and Clerk service details are confirmed and named in the public policy.
-
-## Choices and controls
-
-Saving is initiated by you from the popup or a context-menu action. You can choose Inbox or a collection, sign out, and change the extension's theme. Bookmark management and deletion are available through LinkVault. Removing the extension clears its local extension data; it does not delete bookmarks already saved to your LinkVault account.
-
-## Security and retention
-
-API requests in production use HTTPS and Clerk bearer tokens. The extension does not contain a Clerk secret key, database credential, or backend credential. Bookmark retention and account deletion are governed by LinkVault's account and data policies; link those policies here once they are published.
+Saving a page or link is initiated by you. You can sign out, change the extension theme, and manage saved bookmarks through the website. Deleting a collection preserves its bookmarks and moves them to Inbox. The app does not currently provide account-wide deletion, and no fixed retention period is published. Removing the extension does not delete bookmarks already saved to your LinkVault account.
 
 ## Contact
 
-For privacy questions, contact: **[add a monitored LinkVault support/privacy email]**.
+For general privacy questions, use the [LinkVault project issue tracker](https://github.com/anshulsen/LinkVault/issues). GitHub issues are public; do not include account details, saved URLs, session tokens, or other private information. A dedicated private security-reporting contact has not yet been confirmed. Do not post vulnerability details in a public issue.

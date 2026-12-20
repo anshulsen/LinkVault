@@ -24,6 +24,8 @@ describe('BrowserExtensionPage', () => {
     expect(screen.getByAltText(/popup in Dark theme/)).toBeTruthy();
     expect(screen.getByText('Skip duplicates')).toBeTruthy();
     expect(screen.getByText('Keep links organized')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Privacy' }).getAttribute('href')).toBe('/privacy');
+    expect(screen.getByRole('link', { name: 'Terms' }).getAttribute('href')).toBe('/terms');
   });
 
   it('persists Light, Dark, and System preference changes through the dashboard theme provider', () => {

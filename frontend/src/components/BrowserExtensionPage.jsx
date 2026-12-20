@@ -1,12 +1,9 @@
 import Icon from './Icon.jsx';
+import SiteFooter from './SiteFooter.jsx';
+import ThemePreferencePicker from './ThemePreferencePicker.jsx';
 import { useThemePreference } from './ThemeProvider.jsx';
 
 const DOWNLOAD_URL = 'https://github.com/anshulsen/LinkVault/releases/download/browser-extension-v1.0.0/linkvault-chrome-extension-v1.0.0.zip';
-const themeOptions = [
-  { value: 'light', label: 'Light' },
-  { value: 'dark', label: 'Dark' },
-  { value: 'system', label: 'System' },
-];
 
 const features = [
   {
@@ -40,32 +37,6 @@ const installSteps = [
   'Choose the extracted LinkVault folder that contains manifest.json.',
 ];
 
-function ThemePreferencePicker() {
-  const { preference, setPreference } = useThemePreference();
-
-  return (
-    <fieldset className="border-0 p-0">
-      <legend className="sr-only">Color theme</legend>
-      <div aria-label="Theme preference" className="inline-grid grid-cols-3 gap-1 rounded-control border border-line bg-surface p-1" role="group">
-        {themeOptions.map(({ value, label }) => (
-          <label key={value} className="cursor-pointer">
-            <input
-              checked={preference === value}
-              className="peer sr-only"
-              name="extension-page-theme"
-              onChange={() => setPreference(value)}
-              type="radio"
-              value={value}
-            />
-            <span className="flex min-h-9 items-center justify-center rounded-[6px] px-3 text-xs font-medium text-muted-strong transition-colors peer-checked:bg-accent-soft peer-checked:text-accent peer-focus-visible:ring-2 peer-focus-visible:ring-accent/30">
-              {label}
-            </span>
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
 
 export default function BrowserExtensionPage() {
   const { preference } = useThemePreference();
@@ -171,7 +142,7 @@ export default function BrowserExtensionPage() {
             <div className="mt-6 rounded-card border border-accent/20 bg-accent-soft/60 p-4">
               <p className="text-sm font-semibold text-ink">Your theme, your choice</p>
               <p className="mt-1 text-sm leading-6 text-muted">Choose Light or Dark, or select System to follow your browser and operating-system appearance.</p>
-              <p className="mt-2 text-xs font-medium text-accent">Current website preference: {themeOptions.find((option) => option.value === preference)?.label}</p>
+              <p className="mt-2 text-xs font-medium text-accent">Current website preference: {preference[0].toUpperCase() + preference.slice(1)}</p>
             </div>
           </div>
           <ol className="space-y-3">
@@ -186,12 +157,11 @@ export default function BrowserExtensionPage() {
           </ol>
         </section>
 
-        <footer className="flex flex-col justify-between gap-3 border-t border-line pt-6 text-xs text-muted sm:flex-row sm:items-center">
-          <span>LinkVault · A home for the things you want to come back to.</span>
+        <SiteFooter>
           <a className="inline-flex items-center gap-1.5 font-medium text-muted-strong hover:text-accent" href="https://github.com/anshulsen/LinkVault/releases" rel="noreferrer" target="_blank">
             Release notes on GitHub <Icon name="external" size={14} />
           </a>
-        </footer>
+        </SiteFooter>
       </div>
     </main>
   );

@@ -5,6 +5,7 @@ import { useAuth } from '@clerk/react';
 import App from './App.jsx';
 import { setAuthTokenProvider } from './api/client.js';
 import { useDashboard } from './hooks/useDashboard.js';
+import ThemeProvider from './components/ThemeProvider.jsx';
 
 vi.mock('@clerk/react', () => ({
   SignIn: ({ routing, appearance }) => (
@@ -101,6 +102,25 @@ describe('App authentication gate', () => {
     expect(screen.getByRole('link', { name: 'Download for Chrome' }).getAttribute('href')).toContain('/releases/download/browser-extension-v1.0.0/');
     expect(screen.getByText('Coming Soon')).toBeTruthy();
     expect(screen.getByText(/manifest\.json/)).toBeTruthy();
+    expect(useDashboard).not.toHaveBeenCalled();
+  });
+
+  it('serves legal pages publicly before Clerk finishes loading', () => {
+    useAuth.mockReturnValue({ isLoaded: false, isSignedIn: false, getToken: vi.fn() });
+    window.history.replaceState(null, '', '/privacy');
+
+    const { rerender } = render(<ThemeProvider><App /></ThemeProvider>);
+
+    expect(screen.getByRole('heading', { name: 'Privacy Policy' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Terms' })).toBeTruthy();
+    expect(screen.queryByTestId('clerk-sign-in')).toBeNull();
+    expect(useDashboard).not.toHaveBeenCalled();
+
+    window.history.replaceState(null, '', '/terms');
+    rerender(<ThemeProvider><App /></ThemeProvider>);
+
+    expect(screen.getByRole('heading', { name: 'Terms of Service' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Privacy' })).toBeTruthy();
     expect(useDashboard).not.toHaveBeenCalled();
   });
 

@@ -37,14 +37,14 @@ Suggested single-purpose statement:
 
 Review the actual shipped behavior before certifying these declarations:
 
-- The extension reads the active tab's title and URL only after the user invokes the popup or a save context-menu action. It does not enumerate or upload browsing history.
-- The user-selected URL (and page title, as display context) is sent to the LinkVault API when the user saves. The backend stores the bookmark in the signed-in user's library.
+- The extension reads the active tab's title and URL when the user opens the popup; it does not enumerate or upload browsing history.
+- On an explicit save, the extension sends the selected URL and optional collection ID to the LinkVault API. The title from the active tab is shown locally and is not sent in the extension request. The backend may request the saved URL to extract page metadata.
 - Clerk handles sign-in and session synchronization. The extension uses a session token to authorize requests; do not collect or transmit Clerk secret keys.
 - The selected collection ID and duplicate-notification target are stored locally through `chrome.storage.local`. Theme preference is stored in extension-local `localStorage`.
-- The data is shared with the LinkVault backend and Clerk for the stated functions. Ensure the public privacy policy accurately names the production hosting/database and authentication providers and explains retention/deletion.
+- The public privacy policy is hosted at https://linkvault-beta-tawny.vercel.app/privacy and names Vercel, Microsoft Azure, Supabase, and Clerk. It describes current deletion controls and the absence of a published retention period.
 - No analytics or advertising code is present in the extension source at this time.
 
-Chrome Web Store privacy disclosures and the public privacy policy must match the exact release behavior. Do not certify data-use boxes until the policy URL and production data handling have been confirmed.
+Chrome Web Store disclosures and the public privacy policy must match the exact release behavior. Confirm the deployed policy URL, Vercel analytics settings, and a private security-reporting contact before certifying data-use boxes.
 
 ## Permission justifications
 

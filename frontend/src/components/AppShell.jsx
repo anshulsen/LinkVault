@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import AccountMenu from './AccountMenu.jsx';
 import Icon from './Icon.jsx';
 import Sidebar from './Sidebar.jsx';
+import SiteFooter from './SiteFooter.jsx';
 
 const DEFAULT_SIDEBAR_WIDTH = 264;
 const MIN_SIDEBAR_WIDTH = 220;
@@ -166,6 +167,7 @@ export default function AppShell({
         <main className="mx-auto w-full max-w-[1400px] px-4 pb-12 pt-6 sm:px-7 sm:pt-8 lg:px-10 lg:pt-9">
           {children}
         </main>
+        <SiteFooter className="mx-auto mb-6 w-full max-w-[1400px] px-4 sm:px-7 lg:px-10" />
       </div>
     </div>
   );

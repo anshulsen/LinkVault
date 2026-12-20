@@ -6,6 +6,29 @@ import CollectionDialog from './CollectionDialog.jsx';
 afterEach(cleanup);
 
 describe('CollectionDialog', () => {
+  it('uses shared themed controls and meaningful placeholders for create and edit', () => {
+    const { rerender } = render(<CollectionDialog key="new-collection" collection={null} onClose={vi.fn()} onSave={vi.fn()} />);
+
+    const name = screen.getByLabelText('Name');
+    const description = screen.getByLabelText(/Description/);
+    expect(name.placeholder).toBe('e.g. Reading list');
+    expect(description.placeholder).toBe('Add a short description (optional)');
+    expect(name.classList.contains('form-control')).toBe(true);
+    expect(description.classList.contains('form-control')).toBe(true);
+    expect(screen.getByRole('dialog').classList.contains('dialog-form-surface')).toBe(true);
+
+    rerender(
+      <CollectionDialog
+        key="collection-1"
+        collection={{ id: 'collection-1', name: 'Reading', description: 'Read later' }}
+        onClose={vi.fn()}
+        onSave={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText('Name').value).toBe('Reading');
+    expect(screen.getByLabelText(/Description/).value).toBe('Read later');
+  });
+
   it('trims the name and turns a blank description into null', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined);
     render(<CollectionDialog collection={null} onClose={vi.fn()} onSave={onSave} />);
