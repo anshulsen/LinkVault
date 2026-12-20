@@ -1,6 +1,7 @@
 package com.linkvault.controller;
 
 import java.net.URI;
+import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
@@ -40,34 +41,39 @@ public class BookmarkController {
             @RequestParam(required = false) String q,
             @RequestParam(required = false) String collectionId,
             @RequestParam(required = false) Boolean favorite,
-            @RequestParam(required = false) List<UUID> tagIds
+            @RequestParam(required = false) List<UUID> tagIds,
+            Principal principal
     ) {
         BookmarkSearchCriteria criteria = BookmarkSearchCriteria.from(q, collectionId, favorite, tagIds);
-        return bookmarkService.list(page, size, criteria);
+        return bookmarkService.list(page, size, criteria, principal.getName());
     }
 
     @GetMapping("/{id}")
-    public BookmarkResponse getById(@PathVariable UUID id) {
-        return bookmarkService.getById(id);
+    public BookmarkResponse getById(@PathVariable UUID id, Principal principal) {
+        return bookmarkService.getById(id, principal.getName());
     }
 
     @PostMapping
-    public ResponseEntity<BookmarkResponse> create(@Valid @RequestBody CreateBookmarkRequest request) {
-        BookmarkResponse response = bookmarkService.create(request);
+    public ResponseEntity<BookmarkResponse> create(
+            @Valid @RequestBody CreateBookmarkRequest request,
+            Principal principal
+    ) {
+        BookmarkResponse response = bookmarkService.create(request, principal.getName());
         return ResponseEntity.created(URI.create("/api/bookmarks/" + response.id())).body(response);
     }
 
     @PutMapping("/{id}")
     public BookmarkResponse update(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateBookmarkRequest request
+            @Valid @RequestBody UpdateBookmarkRequest request,
+            Principal principal
     ) {
-        return bookmarkService.update(id, request);
+        return bookmarkService.update(id, request, principal.getName());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        bookmarkService.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable UUID id, Principal principal) {
+        bookmarkService.delete(id, principal.getName());
         return ResponseEntity.noContent().build();
     }
 }

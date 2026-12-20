@@ -44,6 +44,30 @@ jobs:
       - name: Run backend tests
         working-directory: backend
         run: mvn --batch-mode --no-transfer-progress test
+      - name: Build executable backend JAR
+        working-directory: backend
+        run: mvn --batch-mode --no-transfer-progress -DskipTests package
+      - name: Verify executable JAR is present and unambiguous
+        working-directory: backend
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          expected = Path("target/linkvault-backend-0.0.1-SNAPSHOT.jar")
+          jars = sorted(Path("target").glob("*.jar"))
+          if not expected.is_file() or jars != [expected]:
+              print("::error::Expected exactly one executable JAR: target/linkvault-backend-0.0.1-SNAPSHOT.jar")
+              print("Found JAR files:", ", ".join(str(path) for path in jars) or "none")
+              sys.exit(1)
+          PY
+      - name: Upload executable backend JAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: linkvault-backend-jar
+          path: backend/target/linkvault-backend-0.0.1-SNAPSHOT.jar
+          if-no-files-found: error
+          retention-days: 7
 
   frontend-tests:
     name: Frontend tests and production build
@@ -84,10 +108,6 @@ jobs:
   docker-build:
     name: Build backend container (no push)
     runs-on: ubuntu-latest
-    needs:
-      - backend-tests
-      - frontend-tests
-      - extension-tests
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -101,37 +121,111 @@ jobs:
       - backend-tests
       - frontend-tests
       - extension-tests
-      - docker-build
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/master')
+    if: ${{ (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master' }}
+    environment:
+      name: production
     permissions:
       contents: read
       id-token: write
     steps:
-      - name: Check out source
-        uses: actions/checkout@v4
-      - name: Set up Java 21
-        uses: actions/setup-java@v4
+      - name: Download tested backend JAR
+        uses: actions/download-artifact@v4
         with:
-          distribution: temurin
-          java-version: "21"
-          cache: maven
-          cache-dependency-path: backend/pom.xml
-      - name: Build backend JAR
-        working-directory: backend
-        run: mvn --batch-mode --no-transfer-progress -DskipTests package
+          name: linkvault-backend-jar
+          path: backend/target
+      - name: Verify downloaded JAR is present and unambiguous
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          expected = Path("backend/target/linkvault-backend-0.0.1-SNAPSHOT.jar")
+          jars = sorted(Path("backend/target").glob("*.jar"))
+          if not expected.is_file() or jars != [expected]:
+              print("::error::Downloaded artifact is missing or ambiguous; expected exactly one executable JAR.")
+              sys.exit(1)
+          PY
+      - name: Verify Azure OIDC credentials are configured
+        env:
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+        run: |
+          if [[ -z "$AZURE_CLIENT_ID" || -z "$AZURE_TENANT_ID" || -z "$AZURE_SUBSCRIPTION_ID" ]]; then
+            echo "::error::One or more required Azure OIDC secrets are missing. Secret values are not displayed."
+            exit 1
+          fi
+          echo "Required Azure OIDC secrets are present."
       - name: Sign in to Azure with OIDC
         uses: azure/login@v2
         with:
-          # Replace these placeholders with the exact secret names generated/configured for Azure OIDC.
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-          run: |
-                    test -n "$CLIENT_ID" && echo "CLIENT_ID: available" || echo "CLIENT_ID: MISSING"
-                    test -n "$TENANT_ID" && echo "TENANT_ID: available" || echo "TENANT_ID: MISSING"
-                    test -n "$SUBSCRIPTION_ID" && echo "SUBSCRIPTION_ID: available" || echo "SUBSCRIPTION_ID: MISSING"
-      - name: Deploy JAR to Azure App Service
+      # Configure App Service outside this workflow for Linux Java SE 21
+      # (JAVA|21-java21) with startup command:
+      # java -jar /home/site/wwwroot/linkvault-backend-0.0.1-SNAPSHOT.jar
+      - name: Verify Azure App Service runtime configuration
+        env:
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          if [[ -z "$AZURE_RESOURCE_GROUP" ]]; then
+            echo "::error::The AZURE_RESOURCE_GROUP repository variable is required."
+            exit 1
+          fi
+
+          runtime="$(az webapp config show \
+            --name linkvault-api \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query linuxFxVersion \
+            --output tsv)"
+          if [[ "$runtime" != "JAVA|21-java21" ]]; then
+            echo "::error::Azure App Service must use the Linux Java SE 21 runtime (JAVA|21-java21)."
+            exit 1
+          fi
+
+          startup_command="$(az webapp config show \
+            --name linkvault-api \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query appCommandLine \
+            --output tsv)"
+          expected_startup_command="java -jar /home/site/wwwroot/linkvault-backend-0.0.1-SNAPSHOT.jar"
+          if [[ "$startup_command" != "$expected_startup_command" ]]; then
+            echo "::error::Azure App Service startup command must launch the deployed executable JAR."
+            exit 1
+          fi
+
+          settings="$(az webapp config appsettings list \
+            --name linkvault-api \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --output json)"
+          APP_SETTINGS_JSON="$settings" python - <<'PY'
+          import json
+          import os
+          import sys
+
+          settings_list = json.loads(os.environ["APP_SETTINGS_JSON"])
+          settings = {item["name"]: item.get("value", "") for item in settings_list}
+          required = [
+              "SPRING_PROFILES_ACTIVE",
+              "SPRING_DATASOURCE_URL",
+              "SPRING_DATASOURCE_USERNAME",
+              "SPRING_DATASOURCE_PASSWORD",
+              "CLERK_ISSUER",
+              "CLERK_JWKS_URI",
+              "LINKVAULT_CORS_ALLOWED_ORIGINS",
+          ]
+          missing = [name for name in required if not settings.get(name, "").strip()]
+          if missing:
+              print("::error::Missing or empty required App Service setting names: " + ", ".join(missing))
+              sys.exit(1)
+          if settings["SPRING_PROFILES_ACTIVE"].strip() != "cloud":
+              print("::error::SPRING_PROFILES_ACTIVE must be exactly 'cloud'. Its configured value is not displayed.")
+              sys.exit(1)
+          print("Required App Service settings are present and the cloud profile is explicitly selected; values were not displayed.")
+          PY
+      - name: Deploy tested JAR to Azure App Service
         uses: azure/webapps-deploy@v3
         with:
           app-name: linkvault-api
-          package: backend/target/*.jar
+          package: backend/target/linkvault-backend-0.0.1-SNAPSHOT.jar

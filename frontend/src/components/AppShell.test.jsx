@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import AppShell from './AppShell.jsx';
 
+vi.mock('@clerk/react', () => ({
+  UserButton: () => <button type="button" aria-label="User account">Account</button>,
+}));
+
 afterEach(() => {
   cleanup();
   window.localStorage.clear();
@@ -38,6 +42,13 @@ function renderShell(overrides = {}) {
 }
 
 describe('AppShell', () => {
+  it('shows the Clerk account control alongside the bookmark action', () => {
+    renderShell();
+
+    expect(screen.getByRole('button', { name: 'User account' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Add bookmark/ })).toBeTruthy();
+  });
+
   it('opens the add-bookmark flow in Inbox without passing the click event', () => {
     const onAddToCollection = vi.fn();
     render(

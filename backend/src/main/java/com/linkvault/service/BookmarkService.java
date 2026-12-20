@@ -35,24 +35,25 @@ public class BookmarkService {
         this.metadataExtractor = metadataExtractor;
     }
 
-    public BookmarkPageResponse list(int pageNumber, int pageSize) {
-        return persistenceService.list(pageNumber, pageSize);
+    public BookmarkPageResponse list(int pageNumber, int pageSize, String ownerId) {
+        return persistenceService.list(pageNumber, pageSize, ownerId);
     }
 
     public BookmarkPageResponse list(
             int pageNumber,
             int pageSize,
-            BookmarkSearchCriteria criteria
+            BookmarkSearchCriteria criteria,
+            String ownerId
     ) {
-        return persistenceService.list(pageNumber, pageSize, criteria);
+        return persistenceService.list(pageNumber, pageSize, criteria, ownerId);
     }
 
-    public BookmarkResponse getById(UUID id) {
-        return persistenceService.getById(id);
+    public BookmarkResponse getById(UUID id, String ownerId) {
+        return persistenceService.getById(id, ownerId);
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public BookmarkResponse create(CreateBookmarkRequest request) {
+    public BookmarkResponse create(CreateBookmarkRequest request, String ownerId) {
         urlValidator.validate(request.getUrl());
         BookmarkUrlIdentity urlIdentity = BookmarkUrlIdentity.from(request.getUrl());
         BookmarkMetadata metadata = safelyExtract(request.getUrl());
@@ -69,16 +70,17 @@ public class BookmarkService {
                     title,
                     description,
                     domain,
-                    metadata.imageUrl()
+                    metadata.imageUrl(),
+                    ownerId
             );
         } catch (DataIntegrityViolationException exception) {
-            throw translateFingerprintConflict(exception, urlIdentity);
+            throw translateFingerprintConflict(exception, ownerId, urlIdentity);
         }
     }
 
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
-    public BookmarkResponse update(UUID id, UpdateBookmarkRequest request) {
-        String previousUrl = persistenceService.getUrl(id);
+    public BookmarkResponse update(UUID id, UpdateBookmarkRequest request, String ownerId) {
+        String previousUrl = persistenceService.getUrl(id, ownerId);
         urlValidator.validate(request.getUrl());
         boolean urlChanged = !Objects.equals(previousUrl, request.getUrl());
         BookmarkUrlIdentity urlIdentity = BookmarkUrlIdentity.from(request.getUrl());
@@ -96,36 +98,38 @@ public class BookmarkService {
 
         try {
             return persistenceService.update(
-                id,
-                previousUrl,
-                urlIdentity,
-                request,
-                title,
-                description,
-                domain,
-                metadata.imageUrl(),
-                urlChanged
+                    id,
+                    previousUrl,
+                    urlIdentity,
+                    request,
+                    title,
+                    description,
+                    domain,
+                    metadata.imageUrl(),
+                    urlChanged,
+                    ownerId
             );
         } catch (DataIntegrityViolationException exception) {
-            throw translateFingerprintConflict(exception, urlIdentity);
+            throw translateFingerprintConflict(exception, ownerId, urlIdentity);
         }
     }
 
-    public void delete(UUID id) {
-        persistenceService.delete(id);
+    public void delete(UUID id, String ownerId) {
+        persistenceService.delete(id, ownerId);
     }
 
     private RuntimeException translateFingerprintConflict(
             DataIntegrityViolationException exception,
+            String ownerId,
             BookmarkUrlIdentity identity
     ) {
         Throwable cause = exception;
         while (cause != null) {
             if (cause instanceof ConstraintViolationException violation
-                    && "uq_bookmarks_url_fingerprint".equals(violation.getConstraintName())) {
+                    && "uq_bookmarks_owner_url_fingerprint".equals(violation.getConstraintName())) {
                 try {
                     return new DuplicateBookmarkException(
-                            persistenceService.findByFingerprint(identity.fingerprint())
+                            persistenceService.findByFingerprint(ownerId, identity.fingerprint())
                     );
                 } catch (RuntimeException lookupFailure) {
                     return new DuplicateBookmarkException(null);

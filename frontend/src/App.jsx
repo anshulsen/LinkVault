@@ -1,4 +1,6 @@
-import { useState } from 'react';
+import { SignIn, SignUp, useAuth } from '@clerk/react';
+import { useLayoutEffect, useState } from 'react';
+import { setAuthTokenProvider } from './api/client.js';
 import AppShell from './components/AppShell.jsx';
 import BookmarkFilters from './components/BookmarkFilters.jsx';
 import BookmarkFormDialog from './components/BookmarkFormDialog.jsx';
@@ -10,6 +12,45 @@ import { EmptyState, ErrorState, LoadingState, NoResultsState } from './componen
 import { useDashboard } from './hooks/useDashboard.js';
 
 export default function App() {
+  const { isLoaded, isSignedIn, getToken } = useAuth();
+  const [authView, setAuthView] = useState('sign-in');
+
+  useLayoutEffect(() => {
+    setAuthTokenProvider(isSignedIn ? getToken : null);
+    return () => setAuthTokenProvider(null);
+  }, [getToken, isSignedIn]);
+
+  if (!isLoaded) {
+    return <main className="px-6 py-20 text-center text-muted" role="status">Loading your account…</main>;
+  }
+
+  if (!isSignedIn) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-canvas px-4 py-10 text-ink">
+        <section className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-sm sm:p-8">
+          <p className="section-label">YOUR PERSONAL LIBRARY</p>
+          <h1 className="mt-2 text-2xl font-semibold tracking-[-0.035em]">Welcome to LinkVault</h1>
+          <p className="mb-6 mt-2 text-sm leading-6 text-muted">Sign in to access your saved links, or create an account to get started.</p>
+          {authView === 'sign-in' ? <SignIn routing="hash" /> : <SignUp routing="hash" />}
+          <p className="mt-5 text-center text-sm text-muted">
+            {authView === 'sign-in' ? 'New to LinkVault?' : 'Already have an account?'}{' '}
+            <button
+              className="font-semibold text-ink underline underline-offset-4"
+              onClick={() => setAuthView((view) => view === 'sign-in' ? 'sign-up' : 'sign-in')}
+              type="button"
+            >
+              {authView === 'sign-in' ? 'Create an account' : 'Sign in'}
+            </button>
+          </p>
+        </section>
+      </main>
+    );
+  }
+
+  return <Dashboard />;
+}
+
+function Dashboard() {
   const dashboard = useDashboard();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [form, setForm] = useState(null);

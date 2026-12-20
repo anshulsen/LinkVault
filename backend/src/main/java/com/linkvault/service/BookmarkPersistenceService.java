@@ -55,15 +55,16 @@ public class BookmarkPersistenceService {
     }
 
     @Transactional(readOnly = true)
-    public BookmarkPageResponse list(int pageNumber, int pageSize) {
-        return list(pageNumber, pageSize, BookmarkSearchCriteria.none());
+    public BookmarkPageResponse list(int pageNumber, int pageSize, String ownerId) {
+        return list(pageNumber, pageSize, BookmarkSearchCriteria.none(), ownerId);
     }
 
     @Transactional(readOnly = true)
     public BookmarkPageResponse list(
             int pageNumber,
             int pageSize,
-            BookmarkSearchCriteria criteria
+            BookmarkSearchCriteria criteria,
+            String ownerId
     ) {
         if (pageNumber < 0) {
             throw new BadRequestException("page must be zero or greater.");
@@ -79,13 +80,13 @@ public class BookmarkPersistenceService {
                         .and(Sort.by(Sort.Direction.DESC, "id"))
         );
         Page<Bookmark> bookmarkPage = bookmarkRepository.findAll(
-                BookmarkSpecifications.matching(criteria == null ? BookmarkSearchCriteria.none() : criteria),
+                BookmarkSpecifications.matching(criteria == null ? BookmarkSearchCriteria.none() : criteria, ownerId),
                 pageable
         );
         List<UUID> pageIds = bookmarkPage.getContent().stream().map(Bookmark::getId).toList();
         Map<UUID, Bookmark> bookmarksById = new LinkedHashMap<>();
         if (!pageIds.isEmpty()) {
-            for (Bookmark bookmark : bookmarkRepository.findPageWithRelationships(pageIds)) {
+            for (Bookmark bookmark : bookmarkRepository.findPageWithRelationships(ownerId, pageIds)) {
                 bookmarksById.put(bookmark.getId(), bookmark);
             }
         }
@@ -104,13 +105,13 @@ public class BookmarkPersistenceService {
     }
 
     @Transactional(readOnly = true)
-    public BookmarkResponse getById(UUID id) {
-        return toResponse(findBookmark(id));
+    public BookmarkResponse getById(UUID id, String ownerId) {
+        return toResponse(findBookmark(id, ownerId));
     }
 
     @Transactional(readOnly = true)
-    public String getUrl(UUID id) {
-        return findBookmark(id).getUrl();
+    public String getUrl(UUID id, String ownerId) {
+        return findBookmark(id, ownerId).getUrl();
     }
 
     @Transactional
@@ -120,11 +121,13 @@ public class BookmarkPersistenceService {
             String title,
             String description,
             String domain,
-            String imageUrl
+            String imageUrl,
+            String ownerId
     ) {
-        assertNoDuplicate(urlIdentity, null);
-        RelationshipReferences references = resolveRelationships(request.getCollectionId(), request.getTagIds());
+        assertNoDuplicate(ownerId, urlIdentity, null);
+        RelationshipReferences references = resolveRelationships(ownerId, request.getCollectionId(), request.getTagIds());
         Bookmark bookmark = new Bookmark();
+        bookmark.setOwnerId(ownerId);
         bookmark.setUrl(request.getUrl());
         bookmark.setUrlIdentity(urlIdentity.canonicalUrl());
         bookmark.setUrlFingerprint(urlIdentity.fingerprint());
@@ -148,15 +151,16 @@ public class BookmarkPersistenceService {
             String description,
             String domain,
             String imageUrl,
-            boolean urlChanged
+            boolean urlChanged,
+            String ownerId
     ) {
-        Bookmark bookmark = bookmarkRepository.findByIdForUpdate(id)
+        Bookmark bookmark = bookmarkRepository.findByIdForUpdateAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bookmark not found: " + id));
         if (!java.util.Objects.equals(bookmark.getUrl(), expectedUrl)) {
             throw new ConcurrentBookmarkUpdateException();
         }
-        assertNoDuplicate(urlIdentity, id);
-        RelationshipReferences references = resolveRelationships(request.getCollectionId(), request.getTagIds());
+        assertNoDuplicate(ownerId, urlIdentity, id);
+        RelationshipReferences references = resolveRelationships(ownerId, request.getCollectionId(), request.getTagIds());
 
         bookmark.setUrl(request.getUrl());
         bookmark.setUrlIdentity(urlIdentity.canonicalUrl());
@@ -176,36 +180,36 @@ public class BookmarkPersistenceService {
     }
 
     @Transactional
-    public void delete(UUID id) {
-        bookmarkRepository.delete(findBookmark(id));
+    public void delete(UUID id, String ownerId) {
+        bookmarkRepository.delete(findBookmark(id, ownerId));
     }
 
     @Transactional(readOnly = true)
-    public BookmarkResponse findByFingerprint(String fingerprint) {
-        Bookmark duplicate = bookmarkRepository.findByUrlFingerprint(fingerprint)
+    public BookmarkResponse findByFingerprint(String ownerId, String fingerprint) {
+        Bookmark duplicate = bookmarkRepository.findByOwnerIdAndUrlFingerprint(ownerId, fingerprint)
                 .orElseThrow(() -> new IllegalStateException("Conflicting bookmark could not be found."));
         return toResponse(duplicate);
     }
 
-    private void assertNoDuplicate(BookmarkUrlIdentity identity, UUID excludedId) {
+    private void assertNoDuplicate(String ownerId, BookmarkUrlIdentity identity, UUID excludedId) {
         Optional<Bookmark> duplicate = excludedId == null
-                ? bookmarkRepository.findByUrlFingerprint(identity.fingerprint())
-                : bookmarkRepository.findByUrlFingerprintAndIdNot(identity.fingerprint(), excludedId);
+                ? bookmarkRepository.findByOwnerIdAndUrlFingerprint(ownerId, identity.fingerprint())
+                : bookmarkRepository.findByOwnerIdAndUrlFingerprintAndIdNot(ownerId, identity.fingerprint(), excludedId);
         duplicate.filter(bookmark -> identity.canonicalUrl().equals(bookmark.getUrlIdentity()))
                 .ifPresent(bookmark -> {
                     throw new DuplicateBookmarkException(toResponse(bookmark));
                 });
     }
 
-    private Bookmark findBookmark(UUID id) {
-        return bookmarkRepository.findById(id)
+    private Bookmark findBookmark(UUID id, String ownerId) {
+        return bookmarkRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bookmark not found: " + id));
     }
 
-    private RelationshipReferences resolveRelationships(UUID collectionId, List<UUID> tagIds) {
+    private RelationshipReferences resolveRelationships(String ownerId, UUID collectionId, List<UUID> tagIds) {
         Optional<BookmarkCollection> collection = collectionId == null
                 ? Optional.empty()
-                : collectionRepository.findById(collectionId);
+                : collectionRepository.findByIdAndOwnerId(collectionId, ownerId);
 
         Set<UUID> requestedTagIds = new LinkedHashSet<>();
         if (tagIds != null) {
@@ -216,7 +220,7 @@ public class BookmarkPersistenceService {
         }
 
         Map<UUID, Tag> tagsById = new LinkedHashMap<>();
-        for (Tag tag : tagRepository.findAllById(requestedTagIds)) {
+        for (Tag tag : tagRepository.findAllByOwnerIdAndIdIn(ownerId, requestedTagIds)) {
             tagsById.put(tag.getId(), tag);
         }
 

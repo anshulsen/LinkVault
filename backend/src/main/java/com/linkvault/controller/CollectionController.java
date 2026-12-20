@@ -1,6 +1,7 @@
 package com.linkvault.controller;
 
 import java.net.URI;
+import java.security.Principal;
 import java.util.UUID;
 
 import jakarta.validation.Valid;
@@ -34,33 +35,38 @@ public class CollectionController {
     @GetMapping
     public CollectionPageResponse list(
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            Principal principal
     ) {
-        return collectionService.list(page, size);
+        return collectionService.list(page, size, principal.getName());
     }
 
     @GetMapping("/{id}")
-    public CollectionResponse getById(@PathVariable UUID id) {
-        return collectionService.getById(id);
+    public CollectionResponse getById(@PathVariable UUID id, Principal principal) {
+        return collectionService.getById(id, principal.getName());
     }
 
     @PostMapping
-    public ResponseEntity<CollectionResponse> create(@Valid @RequestBody CreateCollectionRequest request) {
-        CollectionResponse response = collectionService.create(request);
+    public ResponseEntity<CollectionResponse> create(
+            @Valid @RequestBody CreateCollectionRequest request,
+            Principal principal
+    ) {
+        CollectionResponse response = collectionService.create(request, principal.getName());
         return ResponseEntity.created(URI.create("/api/collections/" + response.id())).body(response);
     }
 
     @PutMapping("/{id}")
     public CollectionResponse update(
             @PathVariable UUID id,
-            @Valid @RequestBody UpdateCollectionRequest request
+            @Valid @RequestBody UpdateCollectionRequest request,
+            Principal principal
     ) {
-        return collectionService.update(id, request);
+        return collectionService.update(id, request, principal.getName());
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable UUID id) {
-        collectionService.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable UUID id, Principal principal) {
+        collectionService.delete(id, principal.getName());
         return ResponseEntity.noContent().build();
     }
 }

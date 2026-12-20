@@ -34,6 +34,9 @@ public class Bookmark {
     @UuidGenerator
     private UUID id;
 
+    @Column(name = "owner_id", nullable = false, columnDefinition = "TEXT")
+    private String ownerId;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String url;
 
@@ -95,6 +98,14 @@ public class Bookmark {
 
     public void setId(UUID id) {
         this.id = id;
+    }
+
+    public String getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(String ownerId) {
+        this.ownerId = ownerId;
     }
 
     public String getUrl() {

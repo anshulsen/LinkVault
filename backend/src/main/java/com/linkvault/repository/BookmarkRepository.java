@@ -18,14 +18,17 @@ import com.linkvault.entity.Bookmark;
 public interface BookmarkRepository extends JpaRepository<Bookmark, UUID>, JpaSpecificationExecutor<Bookmark> {
 
     @EntityGraph(attributePaths = {"tags", "collection"})
-    @Query("select distinct bookmark from Bookmark bookmark where bookmark.id in :ids")
-    List<Bookmark> findPageWithRelationships(@Param("ids") Collection<UUID> ids);
+    @Query("select distinct bookmark from Bookmark bookmark "
+            + "where bookmark.ownerId = :ownerId and bookmark.id in :ids")
+    List<Bookmark> findPageWithRelationships(@Param("ownerId") String ownerId, @Param("ids") Collection<UUID> ids);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select bookmark from Bookmark bookmark where bookmark.id = :id")
-    Optional<Bookmark> findByIdForUpdate(@Param("id") UUID id);
+    @Query("select bookmark from Bookmark bookmark where bookmark.id = :id and bookmark.ownerId = :ownerId")
+    Optional<Bookmark> findByIdForUpdateAndOwnerId(@Param("id") UUID id, @Param("ownerId") String ownerId);
 
-    Optional<Bookmark> findByUrlFingerprint(String urlFingerprint);
+    Optional<Bookmark> findByIdAndOwnerId(UUID id, String ownerId);
 
-    Optional<Bookmark> findByUrlFingerprintAndIdNot(String urlFingerprint, UUID id);
+    Optional<Bookmark> findByOwnerIdAndUrlFingerprint(String ownerId, String urlFingerprint);
+
+    Optional<Bookmark> findByOwnerIdAndUrlFingerprintAndIdNot(String ownerId, String urlFingerprint, UUID id);
 }

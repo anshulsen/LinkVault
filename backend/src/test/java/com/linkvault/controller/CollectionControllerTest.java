@@ -32,6 +32,8 @@ import com.linkvault.service.CollectionService;
 
 class CollectionControllerTest {
 
+    private static final String OWNER_ID = "test-owner";
+
     private CollectionService collectionService;
     private MockMvc mockMvc;
 
@@ -41,6 +43,7 @@ class CollectionControllerTest {
         LocalValidatorFactoryBean validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mockMvc = MockMvcBuilders.standaloneSetup(new CollectionController(collectionService))
+                .defaultRequest(get("/").principal(() -> OWNER_ID))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setValidator(validator)
                 .build();
@@ -48,7 +51,7 @@ class CollectionControllerTest {
 
     @Test
     void listUsesDefaultPagination() throws Exception {
-        when(collectionService.list(0, 20))
+        when(collectionService.list(0, 20, OWNER_ID))
                 .thenReturn(new CollectionPageResponse(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/collections"))
@@ -57,14 +60,14 @@ class CollectionControllerTest {
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.items").isArray());
 
-        verify(collectionService).list(0, 20);
+        verify(collectionService).list(0, 20, OWNER_ID);
     }
 
     @Test
     void listRejectsInvalidPagination() throws Exception {
-        when(collectionService.list(-1, 20))
+        when(collectionService.list(-1, 20, OWNER_ID))
                 .thenThrow(new BadRequestException("page must be zero or greater."));
-        when(collectionService.list(0, 101))
+        when(collectionService.list(0, 101, OWNER_ID))
                 .thenThrow(new BadRequestException("size must be between 1 and 100."));
 
         mockMvc.perform(get("/api/collections").queryParam("page", "-1"))
@@ -81,7 +84,7 @@ class CollectionControllerTest {
     @Test
     void createReturnsCreatedLocationAndDto() throws Exception {
         UUID id = UUID.randomUUID();
-        when(collectionService.create(any())).thenReturn(response(id, "Reading", "Saved articles"));
+        when(collectionService.create(any(), org.mockito.ArgumentMatchers.eq(OWNER_ID))).thenReturn(response(id, "Reading", "Saved articles"));
 
         mockMvc.perform(post("/api/collections")
                         .contentType("application/json")
@@ -96,7 +99,7 @@ class CollectionControllerTest {
 
         verify(collectionService).create(org.mockito.ArgumentMatchers.argThat(request ->
                 request.getName().equals("  Reading  ")
-                        && request.getDescription().equals("Saved articles")));
+                        && request.getDescription().equals("Saved articles")), org.mockito.ArgumentMatchers.eq(OWNER_ID));
     }
 
     @Test
@@ -113,7 +116,7 @@ class CollectionControllerTest {
     @Test
     void getReturnsCollectionDto() throws Exception {
         UUID id = UUID.randomUUID();
-        when(collectionService.getById(id)).thenReturn(response(id, "Reading", "Books"));
+        when(collectionService.getById(id, OWNER_ID)).thenReturn(response(id, "Reading", "Books"));
 
         mockMvc.perform(get("/api/collections/{id}", id))
                 .andExpect(status().isOk())
@@ -126,7 +129,7 @@ class CollectionControllerTest {
     @Test
     void putReplacesCollectionAndReturnsDto() throws Exception {
         UUID id = UUID.randomUUID();
-        when(collectionService.update(eq(id), any()))
+        when(collectionService.update(eq(id), any(), org.mockito.ArgumentMatchers.eq(OWNER_ID)))
                 .thenReturn(response(id, "Work", null));
 
         mockMvc.perform(put("/api/collections/{id}", id)
@@ -137,7 +140,7 @@ class CollectionControllerTest {
                 .andExpect(jsonPath("$.description").value(org.hamcrest.Matchers.nullValue()));
 
         verify(collectionService).update(eq(id), org.mockito.ArgumentMatchers.argThat(request ->
-                request.getName().equals("Work") && request.getDescription() == null));
+                request.getName().equals("Work") && request.getDescription() == null), org.mockito.ArgumentMatchers.eq(OWNER_ID));
     }
 
     @Test
@@ -154,7 +157,7 @@ class CollectionControllerTest {
     @Test
     void missingCollectionReturnsProblemDetailNotFound() throws Exception {
         UUID id = UUID.randomUUID();
-        when(collectionService.getById(id))
+        when(collectionService.getById(id, OWNER_ID))
                 .thenThrow(new ResourceNotFoundException("Collection not found: " + id));
 
         mockMvc.perform(get("/api/collections/{id}", id))
@@ -170,7 +173,7 @@ class CollectionControllerTest {
         mockMvc.perform(delete("/api/collections/{id}", id))
                 .andExpect(status().isNoContent());
 
-        verify(collectionService).delete(id);
+        verify(collectionService).delete(id, OWNER_ID);
     }
 
     private CollectionResponse response(UUID id, String name, String description) {

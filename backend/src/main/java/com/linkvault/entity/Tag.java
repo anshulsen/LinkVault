@@ -9,7 +9,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.Id;
-
 import jakarta.persistence.ManyToMany;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.UuidGenerator;
@@ -23,6 +22,9 @@ public class Tag {
     @UuidGenerator
     private UUID id;
 
+    @Column(name = "owner_id", nullable = false, columnDefinition = "TEXT")
+    private String ownerId;
+
     @Column(nullable = false, length = 100)
     private String name;
 
@@ -31,6 +33,14 @@ public class Tag {
 
     public UUID getId() {
         return id;
+    }
+
+    public String getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(String ownerId) {
+        this.ownerId = ownerId;
     }
 
     public String getName() {

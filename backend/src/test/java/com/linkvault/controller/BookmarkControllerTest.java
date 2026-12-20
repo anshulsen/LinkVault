@@ -33,6 +33,8 @@ import com.linkvault.service.BookmarkService;
 
 class BookmarkControllerTest {
 
+    private static final String OWNER_ID = "test-owner";
+
     private BookmarkService bookmarkService;
     private MockMvc mockMvc;
     private LocalValidatorFactoryBean validator;
@@ -43,6 +45,7 @@ class BookmarkControllerTest {
         validator = new LocalValidatorFactoryBean();
         validator.afterPropertiesSet();
         mockMvc = MockMvcBuilders.standaloneSetup(new BookmarkController(bookmarkService))
+                .defaultRequest(get("/").principal(() -> OWNER_ID))
                 .setControllerAdvice(new ApiExceptionHandler())
                 .setValidator(validator)
                 .build();
@@ -50,7 +53,7 @@ class BookmarkControllerTest {
 
     @Test
     void listUsesDefaultPagination() throws Exception {
-        when(bookmarkService.list(0, 20, BookmarkSearchCriteria.none()))
+        when(bookmarkService.list(0, 20, BookmarkSearchCriteria.none(), OWNER_ID))
                 .thenReturn(new BookmarkPageResponse(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/bookmarks"))
@@ -59,12 +62,12 @@ class BookmarkControllerTest {
                 .andExpect(jsonPath("$.size").value(20))
                 .andExpect(jsonPath("$.items").isArray());
 
-        verify(bookmarkService).list(0, 20, BookmarkSearchCriteria.none());
+        verify(bookmarkService).list(0, 20, BookmarkSearchCriteria.none(), OWNER_ID);
     }
 
     @Test
     void listReturnsBadRequestForExcessivePageSize() throws Exception {
-        when(bookmarkService.list(0, 101, BookmarkSearchCriteria.none()))
+        when(bookmarkService.list(0, 101, BookmarkSearchCriteria.none(), OWNER_ID))
                 .thenThrow(new BadRequestException("size must be between 1 and 100."));
 
         mockMvc.perform(get("/api/bookmarks").queryParam("size", "101"))
@@ -92,7 +95,7 @@ class BookmarkControllerTest {
                 true,
                 List.of(firstTagId, secondTagId)
         );
-        when(bookmarkService.list(2, 10, criteria))
+        when(bookmarkService.list(2, 10, criteria, OWNER_ID))
                 .thenReturn(new BookmarkPageResponse(List.of(), 2, 10, 0, 0));
 
         mockMvc.perform(get("/api/bookmarks")
@@ -105,12 +108,12 @@ class BookmarkControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.page").value(2));
 
-        verify(bookmarkService).list(2, 10, criteria);
+        verify(bookmarkService).list(2, 10, criteria, OWNER_ID);
     }
 
     @Test
     void listAcceptsInboxSentinelAndRejectsMalformedFilterValues() throws Exception {
-        when(bookmarkService.list(0, 20, BookmarkSearchCriteria.from("", "inbox", null, null)))
+        when(bookmarkService.list(0, 20, BookmarkSearchCriteria.from("", "inbox", null, null), OWNER_ID))
                 .thenReturn(new BookmarkPageResponse(List.of(), 0, 20, 0, 0));
 
         mockMvc.perform(get("/api/bookmarks").queryParam("collectionId", "inbox"))
@@ -128,7 +131,7 @@ class BookmarkControllerTest {
     @Test
     void createReturnsLocationAndResponseDto() throws Exception {
         UUID id = UUID.randomUUID();
-        when(bookmarkService.create(org.mockito.ArgumentMatchers.any()))
+        when(bookmarkService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(OWNER_ID)))
                 .thenReturn(response(id));
 
         mockMvc.perform(post("/api/bookmarks")
@@ -164,7 +167,7 @@ class BookmarkControllerTest {
                 Instant.parse("2026-01-01T00:00:00Z"),
                 Instant.parse("2026-01-01T00:00:00Z")
         );
-        when(bookmarkService.create(org.mockito.ArgumentMatchers.any()))
+        when(bookmarkService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(OWNER_ID)))
                 .thenThrow(new DuplicateBookmarkException(existing));
 
         mockMvc.perform(post("/api/bookmarks")
@@ -203,7 +206,7 @@ class BookmarkControllerTest {
     @Test
     void missingBookmarkReturnsNotFoundProblemDetail() throws Exception {
         UUID id = UUID.randomUUID();
-        when(bookmarkService.getById(id))
+        when(bookmarkService.getById(id, OWNER_ID))
                 .thenThrow(new ResourceNotFoundException("Bookmark not found: " + id));
 
         mockMvc.perform(get("/api/bookmarks/{id}", id))
@@ -216,7 +219,7 @@ class BookmarkControllerTest {
     void putReturnsUpdatedBookmark() throws Exception {
         UUID id = UUID.randomUUID();
         when(bookmarkService.update(org.mockito.ArgumentMatchers.eq(id),
-                org.mockito.ArgumentMatchers.any())).thenReturn(response(id, true));
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(OWNER_ID))).thenReturn(response(id, true));
 
         mockMvc.perform(put("/api/bookmarks/{id}", id)
                         .contentType("application/json")
@@ -232,7 +235,7 @@ class BookmarkControllerTest {
 
         org.mockito.ArgumentCaptor<com.linkvault.dto.UpdateBookmarkRequest> request =
                 org.mockito.ArgumentCaptor.forClass(com.linkvault.dto.UpdateBookmarkRequest.class);
-        verify(bookmarkService).update(org.mockito.ArgumentMatchers.eq(id), request.capture());
+        verify(bookmarkService).update(org.mockito.ArgumentMatchers.eq(id), request.capture(), org.mockito.ArgumentMatchers.eq(OWNER_ID));
         org.assertj.core.api.Assertions.assertThat(request.getValue().getIsFavorite()).isTrue();
         org.assertj.core.api.Assertions.assertThat(request.getValue().getTitle()).isNull();
         org.assertj.core.api.Assertions.assertThat(request.getValue().getCollectionId()).isNull();
@@ -246,7 +249,7 @@ class BookmarkControllerTest {
         mockMvc.perform(delete("/api/bookmarks/{id}", id))
                 .andExpect(status().isNoContent());
 
-        verify(bookmarkService).delete(id);
+        verify(bookmarkService).delete(id, OWNER_ID);
     }
 
     @Test
@@ -274,7 +277,7 @@ class BookmarkControllerTest {
     @Test
     void missingCollectionReferenceReturnsNotFound() throws Exception {
         UUID collectionId = UUID.randomUUID();
-        when(bookmarkService.create(org.mockito.ArgumentMatchers.any()))
+        when(bookmarkService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(OWNER_ID)))
                 .thenThrow(new ResourceNotFoundException("Collection not found: " + collectionId));
 
         mockMvc.perform(post("/api/bookmarks")
@@ -292,7 +295,7 @@ class BookmarkControllerTest {
     @Test
     void missingTagReferenceReturnsNotFound() throws Exception {
         UUID tagId = UUID.randomUUID();
-        when(bookmarkService.create(org.mockito.ArgumentMatchers.any()))
+        when(bookmarkService.create(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(OWNER_ID)))
                 .thenThrow(new ResourceNotFoundException("Tag not found: " + tagId));
 
         mockMvc.perform(post("/api/bookmarks")
@@ -310,7 +313,7 @@ class BookmarkControllerTest {
     @Test
     void unexpectedErrorsDoNotExposeInternalDetails() throws Exception {
         UUID id = UUID.randomUUID();
-        when(bookmarkService.getById(id))
+        when(bookmarkService.getById(id, OWNER_ID))
                 .thenThrow(new IllegalStateException("database password must stay hidden"));
 
         mockMvc.perform(get("/api/bookmarks/{id}", id))

@@ -29,6 +29,8 @@ import com.linkvault.repository.BookmarkCollectionRepository;
 
 class CollectionServiceTest {
 
+    private static final String OWNER_ID = "test-owner";
+
     private BookmarkCollectionRepository collectionRepository;
     private CollectionService collectionService;
 
@@ -40,14 +42,14 @@ class CollectionServiceTest {
 
     @Test
     void listUsesDefaultSizeAndStableCreatedAtThenIdDescendingSort() {
-        when(collectionRepository.findAll(any(Pageable.class)))
+        when(collectionRepository.findAllByOwnerId(org.mockito.ArgumentMatchers.eq(OWNER_ID), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
-        CollectionPageResponse response = collectionService.list(0, 20);
+        CollectionPageResponse response = collectionService.list(0, 20, OWNER_ID);
 
         assertThat(response.page()).isZero();
         assertThat(response.size()).isEqualTo(20);
-        verify(collectionRepository).findAll(org.mockito.ArgumentMatchers.<Pageable>argThat(pageable ->
+        verify(collectionRepository).findAllByOwnerId(org.mockito.ArgumentMatchers.eq(OWNER_ID), org.mockito.ArgumentMatchers.<Pageable>argThat(pageable ->
                 pageable.getPageNumber() == 0
                         && pageable.getPageSize() == 20
                         && pageable.getSort().stream().map(Sort.Order::getProperty)
@@ -59,13 +61,13 @@ class CollectionServiceTest {
 
     @Test
     void listRejectsInvalidPagination() {
-        assertThatThrownBy(() -> collectionService.list(-1, 20))
+        assertThatThrownBy(() -> collectionService.list(-1, 20, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> collectionService.list(0, 0))
+        assertThatThrownBy(() -> collectionService.list(0, 0, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> collectionService.list(0, 101))
+        assertThatThrownBy(() -> collectionService.list(0, 101, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
-        verify(collectionRepository, never()).findAll(any(Pageable.class));
+        verify(collectionRepository, never()).findAllByOwnerId(org.mockito.ArgumentMatchers.eq(OWNER_ID), any(Pageable.class));
     }
 
     @Test
@@ -77,8 +79,8 @@ class CollectionServiceTest {
         CreateCollectionRequest request = new CreateCollectionRequest();
         request.setName("  Reading  ");
 
-        var response = collectionService.create(request);
-        var duplicateResponse = collectionService.create(request);
+        var response = collectionService.create(request, OWNER_ID);
+        var duplicateResponse = collectionService.create(request, OWNER_ID);
 
         assertThat(response.name()).isEqualTo("Reading");
         assertThat(duplicateResponse.name()).isEqualTo("Reading");
@@ -94,7 +96,7 @@ class CollectionServiceTest {
         CreateCollectionRequest request = new CreateCollectionRequest();
         request.setName(name);
 
-        assertThat(collectionService.create(request).name()).hasSize(120);
+        assertThat(collectionService.create(request, OWNER_ID).name()).hasSize(120);
     }
 
     @Test
@@ -104,9 +106,9 @@ class CollectionServiceTest {
         CreateCollectionRequest overlong = new CreateCollectionRequest();
         overlong.setName("x".repeat(121));
 
-        assertThatThrownBy(() -> collectionService.create(blank))
+        assertThatThrownBy(() -> collectionService.create(blank, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> collectionService.create(overlong))
+        assertThatThrownBy(() -> collectionService.create(overlong, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
         verify(collectionRepository, never()).saveAndFlush(any(BookmarkCollection.class));
     }
@@ -117,14 +119,14 @@ class CollectionServiceTest {
         BookmarkCollection collection = new BookmarkCollection();
         collection.setName("Old name");
         collection.setDescription("Old description");
-        when(collectionRepository.findById(id)).thenReturn(Optional.of(collection));
+        when(collectionRepository.findByIdAndOwnerId(id, OWNER_ID)).thenReturn(Optional.of(collection));
         when(collectionRepository.saveAndFlush(collection)).thenReturn(collection);
 
         UpdateCollectionRequest request = new UpdateCollectionRequest();
         request.setName("  New name ");
         request.setDescription(null);
 
-        var response = collectionService.update(id, request);
+        var response = collectionService.update(id, request, OWNER_ID);
 
         assertThat(response.name()).isEqualTo("New name");
         assertThat(response.description()).isNull();
@@ -134,15 +136,15 @@ class CollectionServiceTest {
     @Test
     void getUpdateAndDeleteReturnNotFoundForMissingCollection() {
         UUID id = UUID.randomUUID();
-        when(collectionRepository.findById(id)).thenReturn(Optional.empty());
+        when(collectionRepository.findByIdAndOwnerId(id, OWNER_ID)).thenReturn(Optional.empty());
         UpdateCollectionRequest request = new UpdateCollectionRequest();
         request.setName("Name");
 
-        assertThatThrownBy(() -> collectionService.getById(id))
+        assertThatThrownBy(() -> collectionService.getById(id, OWNER_ID))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> collectionService.update(id, request))
+        assertThatThrownBy(() -> collectionService.update(id, request, OWNER_ID))
                 .isInstanceOf(ResourceNotFoundException.class);
-        assertThatThrownBy(() -> collectionService.delete(id))
+        assertThatThrownBy(() -> collectionService.delete(id, OWNER_ID))
                 .isInstanceOf(ResourceNotFoundException.class);
         verify(collectionRepository, never()).delete(any(BookmarkCollection.class));
     }
@@ -151,9 +153,9 @@ class CollectionServiceTest {
     void deleteDelegatesCollectionDeletionWithoutEditingBookmarks() {
         UUID id = UUID.randomUUID();
         BookmarkCollection collection = new BookmarkCollection();
-        when(collectionRepository.findById(id)).thenReturn(Optional.of(collection));
+        when(collectionRepository.findByIdAndOwnerId(id, OWNER_ID)).thenReturn(Optional.of(collection));
 
-        collectionService.delete(id);
+        collectionService.delete(id, OWNER_ID);
 
         verify(collectionRepository).delete(collection);
     }

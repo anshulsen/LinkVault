@@ -13,8 +13,8 @@ import jakarta.persistence.Id;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.Generated;
-import org.hibernate.generator.EventType;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.generator.EventType;
 
 @Entity
 @Table(name = "collections")
@@ -24,6 +24,9 @@ public class BookmarkCollection {
     @GeneratedValue
     @UuidGenerator
     private UUID id;
+
+    @Column(name = "owner_id", nullable = false, columnDefinition = "TEXT")
+    private String ownerId;
 
     @Column(nullable = false, length = 120)
     private String name;
@@ -44,6 +47,14 @@ public class BookmarkCollection {
 
     public UUID getId() {
         return id;
+    }
+
+    public String getOwnerId() {
+        return ownerId;
+    }
+
+    public void setOwnerId(String ownerId) {
+        this.ownerId = ownerId;
     }
 
     public String getName() {

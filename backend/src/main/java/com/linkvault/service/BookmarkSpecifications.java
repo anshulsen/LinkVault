@@ -20,9 +20,10 @@ public final class BookmarkSpecifications {
     private BookmarkSpecifications() {
     }
 
-    public static Specification<Bookmark> matching(BookmarkSearchCriteria criteria) {
+    public static Specification<Bookmark> matching(BookmarkSearchCriteria criteria, String ownerId) {
         return (root, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
+            predicates.add(builder.equal(root.get("ownerId"), ownerId));
 
             if (criteria.query() != null) {
                 String pattern = "%" + escapeLike(criteria.query().toLowerCase(Locale.ROOT)) + "%";
@@ -48,7 +49,10 @@ public final class BookmarkSpecifications {
                 Root<Bookmark> correlatedBookmark = tagMatch.correlate(root);
                 Join<Bookmark, Tag> tag = correlatedBookmark.join("tags");
                 tagMatch.select(builder.literal(1))
-                        .where(tag.get("id").in(criteria.tagIds()));
+                        .where(
+                                builder.equal(tag.get("ownerId"), ownerId),
+                                tag.get("id").in(criteria.tagIds())
+                        );
                 predicates.add(builder.exists(tagMatch));
             }
 

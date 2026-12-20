@@ -1,6 +1,7 @@
 package com.linkvault.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Instant;
 import java.util.List;
@@ -29,6 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.linkvault.dto.CreateBookmarkRequest;
 import com.linkvault.dto.CreateCollectionRequest;
+import com.linkvault.dto.UpdateBookmarkRequest;
+import com.linkvault.dto.UpdateCollectionRequest;
 import com.linkvault.entity.Bookmark;
 import com.linkvault.entity.Tag;
 import com.linkvault.repository.BookmarkRepository;
@@ -44,6 +47,8 @@ import com.linkvault.service.CollectionService;
 @Transactional
 @EnabledIfEnvironmentVariable(named = "RUN_POSTGRES_INTEGRATION", matches = "true")
 class BookmarkPostgresIntegrationTest {
+
+    private static final String OWNER_ID = "test-owner";
 
     @DynamicPropertySource
     static void configureTestDataSource(DynamicPropertyRegistry registry) {
@@ -72,6 +77,9 @@ class BookmarkPostgresIntegrationTest {
     private CollectionService collectionService;
 
     @Autowired
+    private com.linkvault.service.TagService tagService;
+
+    @Autowired
     private EntityManager entityManager;
 
     @Autowired
@@ -80,6 +88,7 @@ class BookmarkPostgresIntegrationTest {
     @Test
     void flywaySchemaAndDatabaseManagedTimestampsWork() throws InterruptedException {
         Bookmark bookmark = new Bookmark();
+        bookmark.setOwnerId(OWNER_ID);
         bookmark.setUrl("https://integration.example/bookmark");
         Bookmark saved = bookmarkRepository.saveAndFlush(bookmark);
 
@@ -105,6 +114,7 @@ class BookmarkPostgresIntegrationTest {
     @Test
     void v3ImageUrlColumnPersistsPreviewImage() {
         Bookmark bookmark = new Bookmark();
+        bookmark.setOwnerId(OWNER_ID);
         bookmark.setUrl("https://integration.example/image-column");
         bookmark.setImageUrl("https://images.example/preview.png");
         Bookmark saved = bookmarkRepository.saveAndFlush(bookmark);
@@ -126,8 +136,8 @@ class BookmarkPostgresIntegrationTest {
         Bookmark wildcard = bookmark("https://wildcard.example/", "Price 50%_off", null);
         bookmarkRepository.saveAllAndFlush(java.util.List.of(byTitle, byUrl, byDescription, wildcard));
 
-        var matching = bookmarkService.list(0, 100, BookmarkSearchCriteria.from(" spring ", null, null, null));
-        var wildcardMatching = bookmarkService.list(0, 100, BookmarkSearchCriteria.from("50%_", null, null, null));
+        var matching = bookmarkService.list(0, 100, BookmarkSearchCriteria.from(" spring ", null, null, null), OWNER_ID);
+        var wildcardMatching = bookmarkService.list(0, 100, BookmarkSearchCriteria.from("50%_", null, null, null), OWNER_ID);
 
         assertThat(matching.items()).extracting(item -> item.id())
                 .containsExactlyInAnyOrder(byTitle.getId(), byUrl.getId(), byDescription.getId());
@@ -138,11 +148,13 @@ class BookmarkPostgresIntegrationTest {
     void combinesCollectionFavoriteAndAnyTagFiltersWithoutDuplicateRows() {
         CreateCollectionRequest collectionRequest = new CreateCollectionRequest();
         collectionRequest.setName("Search integration collection");
-        var collection = collectionService.create(collectionRequest);
+        var collection = collectionService.create(collectionRequest, OWNER_ID);
 
         Tag firstTag = new Tag();
+        firstTag.setOwnerId(OWNER_ID);
         firstTag.setName("SearchOne");
         Tag secondTag = new Tag();
+        secondTag.setOwnerId(OWNER_ID);
         secondTag.setName("SearchTwo");
         tagRepository.saveAllAndFlush(java.util.List.of(firstTag, secondTag));
 
@@ -170,8 +182,8 @@ class BookmarkPostgresIntegrationTest {
                 collection.id().toString(),
                 true,
                 java.util.List.of(firstTag.getId(), secondTag.getId())
-        ));
-        var inboxPage = bookmarkService.list(0, 20, BookmarkSearchCriteria.from(null, "inbox", true, null));
+        ), OWNER_ID);
+        var inboxPage = bookmarkService.list(0, 20, BookmarkSearchCriteria.from(null, "inbox", true, null), OWNER_ID);
 
         assertThat(page.items()).extracting(item -> item.id())
                 .containsExactlyInAnyOrder(bothTags.getId(), secondTagOnly.getId());
@@ -202,8 +214,8 @@ class BookmarkPostgresIntegrationTest {
                 "SELECT id FROM bookmarks WHERE url LIKE 'https://sort.example/%' ORDER BY id DESC",
                 UUID.class
         );
-        var firstPage = bookmarkService.list(0, 1, BookmarkSearchCriteria.from("Sorted", null, true, null));
-        var secondPage = bookmarkService.list(1, 1, BookmarkSearchCriteria.from("Sorted", null, true, null));
+        var firstPage = bookmarkService.list(0, 1, BookmarkSearchCriteria.from("Sorted", null, true, null), OWNER_ID);
+        var secondPage = bookmarkService.list(1, 1, BookmarkSearchCriteria.from("Sorted", null, true, null), OWNER_ID);
 
         assertThat(firstPage.items()).hasSize(1);
         assertThat(firstPage.items().getFirst().id()).isEqualTo(expectedIds.getFirst());
@@ -227,17 +239,161 @@ class BookmarkPostgresIntegrationTest {
     }
 
     @Test
-    void v5AddsBackfilledIdentityColumnsAndUniqueFingerprintIndex() {
+    void flywayV1ThroughV6AndOwnerScopedConstraintsAreInstalled() {
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() "
-                        + "AND table_name = 'bookmarks' AND column_name IN ('url_identity', 'url_fingerprint')",
+                        + "AND table_name = 'bookmarks' AND column_name IN "
+                        + "('url_identity', 'url_fingerprint', 'owner_id')",
+                Long.class
+        )).isEqualTo(3L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() "
+                        + "AND table_name IN ('bookmarks', 'collections', 'tags', 'bookmark_tags') "
+                        + "AND column_name = 'owner_id' AND is_nullable = 'NO'",
+                Long.class
+        )).isEqualTo(4L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() "
+                        + "AND indexname IN ('uq_bookmarks_owner_url_fingerprint', 'uq_tags_owner_name_ci') "
+                        + "AND indexdef ILIKE 'CREATE UNIQUE INDEX%'",
                 Long.class
         )).isEqualTo(2L);
         assertThat(jdbcTemplate.queryForObject(
-                "SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() "
-                        + "AND indexname = 'uq_bookmarks_url_fingerprint' AND indexdef ILIKE 'CREATE UNIQUE INDEX%'",
+                "SELECT count(*) FROM pg_constraint WHERE conname IN "
+                        + "('fk_bookmarks_owner_collection', 'fk_bookmark_tags_owner_bookmark', "
+                        + "'fk_bookmark_tags_owner_tag')",
+                Long.class
+        )).isEqualTo(3L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_bookmark_tags_set_owner_id' "
+                        + "AND NOT tgisinternal",
                 Long.class
         )).isEqualTo(1L);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM flyway_schema_history WHERE success = TRUE "
+                        + "AND version IN ('1', '2', '3', '4', '5', '6')",
+                Long.class
+        )).isEqualTo(6L);
+    }
+
+    @Test
+    void bookmarksCollectionsAndTagsAreIsolatedByAuthenticatedOwner() {
+        String otherOwner = "other-test-owner";
+        String sharedUrl = "https://owners.example/shared-" + UUID.randomUUID();
+
+        CreateCollectionRequest collectionRequest = new CreateCollectionRequest();
+        collectionRequest.setName("Owner collection " + UUID.randomUUID());
+        var firstCollection = collectionService.create(collectionRequest, OWNER_ID);
+        var secondCollection = collectionService.create(collectionRequest, otherOwner);
+
+        assertThat(collectionService.list(0, 20, OWNER_ID).totalElements()).isEqualTo(1L);
+        assertThat(collectionService.list(0, 20, otherOwner).totalElements()).isEqualTo(1L);
+        assertThatThrownBy(() -> collectionService.getById(firstCollection.id(), otherOwner))
+                .isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+        UpdateCollectionRequest updateCollection = new UpdateCollectionRequest();
+        updateCollection.setName("Should not update");
+        assertThatThrownBy(() -> collectionService.update(firstCollection.id(), updateCollection, otherOwner))
+                .isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> collectionService.delete(firstCollection.id(), otherOwner))
+                .isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+
+        com.linkvault.dto.CreateTagRequest tagRequest = new com.linkvault.dto.CreateTagRequest();
+        tagRequest.setName("Shared label");
+        var firstTagResponse = tagService.create(tagRequest, OWNER_ID);
+        var secondTagResponse = tagService.create(tagRequest, otherOwner);
+        assertThat(tagService.list(OWNER_ID)).containsExactly(firstTagResponse);
+        assertThat(tagService.list(otherOwner)).containsExactly(secondTagResponse);
+        assertThatThrownBy(() -> tagService.getById(firstTagResponse.id(), otherOwner))
+                .isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+
+        CreateBookmarkRequest firstBookmarkRequest = new CreateBookmarkRequest();
+        firstBookmarkRequest.setUrl(sharedUrl);
+        firstBookmarkRequest.setCollectionId(firstCollection.id());
+        firstBookmarkRequest.setTagIds(List.of(firstTagResponse.id()));
+        var firstBookmark = bookmarkPersistenceService.create(
+                firstBookmarkRequest,
+                BookmarkUrlIdentity.from(sharedUrl),
+                "Owner-scoped result",
+                null,
+                "owners.example",
+                null,
+                OWNER_ID
+        );
+
+        CreateBookmarkRequest secondBookmarkRequest = new CreateBookmarkRequest();
+        secondBookmarkRequest.setUrl(sharedUrl);
+        secondBookmarkRequest.setCollectionId(secondCollection.id());
+        secondBookmarkRequest.setTagIds(List.of(secondTagResponse.id()));
+        var secondBookmark = bookmarkPersistenceService.create(
+                secondBookmarkRequest,
+                BookmarkUrlIdentity.from(sharedUrl),
+                "Owner-scoped result",
+                null,
+                "owners.example",
+                null,
+                otherOwner
+        );
+
+        assertThat(bookmarkService.list(0, 20, BookmarkSearchCriteria.from("Owner-scoped", null, null, null), OWNER_ID)
+                .items()).extracting(item -> item.id()).containsExactly(firstBookmark.id());
+        assertThat(bookmarkService.list(0, 20, BookmarkSearchCriteria.from("Owner-scoped", null, null, null), otherOwner)
+                .items()).extracting(item -> item.id()).containsExactly(secondBookmark.id());
+        assertThatThrownBy(() -> bookmarkService.getById(firstBookmark.id(), otherOwner))
+                .isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+        UpdateBookmarkRequest foreignUpdate = new UpdateBookmarkRequest();
+        foreignUpdate.setUrl(sharedUrl);
+        foreignUpdate.setIsFavorite(true);
+        foreignUpdate.setTagIds(List.of());
+        assertThatThrownBy(() -> bookmarkPersistenceService.update(
+                firstBookmark.id(),
+                sharedUrl,
+                BookmarkUrlIdentity.from(sharedUrl),
+                foreignUpdate,
+                null,
+                null,
+                "owners.example",
+                null,
+                false,
+                otherOwner
+        )).isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+        assertThatThrownBy(() -> bookmarkPersistenceService.delete(firstBookmark.id(), otherOwner))
+                .isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+
+        assertThatThrownBy(() -> bookmarkPersistenceService.create(
+                secondBookmarkRequest,
+                BookmarkUrlIdentity.from(sharedUrl),
+                null,
+                null,
+                "owners.example",
+                null,
+                otherOwner
+        )).isInstanceOf(com.linkvault.exception.DuplicateBookmarkException.class);
+
+        CreateBookmarkRequest crossCollectionRequest = new CreateBookmarkRequest();
+        crossCollectionRequest.setUrl("https://owners.example/cross-collection-" + UUID.randomUUID());
+        crossCollectionRequest.setCollectionId(firstCollection.id());
+        assertThatThrownBy(() -> bookmarkPersistenceService.create(
+                crossCollectionRequest,
+                BookmarkUrlIdentity.from(crossCollectionRequest.getUrl()),
+                null,
+                null,
+                "owners.example",
+                null,
+                otherOwner
+        )).isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
+
+        CreateBookmarkRequest crossTagRequest = new CreateBookmarkRequest();
+        crossTagRequest.setUrl("https://owners.example/cross-tag-" + UUID.randomUUID());
+        crossTagRequest.setTagIds(List.of(firstTagResponse.id()));
+        assertThatThrownBy(() -> bookmarkPersistenceService.create(
+                crossTagRequest,
+                BookmarkUrlIdentity.from(crossTagRequest.getUrl()),
+                null,
+                null,
+                "owners.example",
+                null,
+                otherOwner
+        )).isInstanceOf(com.linkvault.exception.ResourceNotFoundException.class);
     }
 
     @Test
@@ -245,13 +401,13 @@ class BookmarkPostgresIntegrationTest {
         String url = "https://example.com/m10-" + UUID.randomUUID();
         CreateCollectionRequest collectionRequest = new CreateCollectionRequest();
         collectionRequest.setName("Duplicate test " + UUID.randomUUID());
-        var collection = collectionService.create(collectionRequest);
+        var collection = collectionService.create(collectionRequest, OWNER_ID);
         CreateBookmarkRequest firstRequest = new CreateBookmarkRequest();
         firstRequest.setUrl(url);
         firstRequest.setCollectionId(collection.id());
         var identity = BookmarkUrlIdentity.from(url);
         var existing = bookmarkPersistenceService.create(firstRequest, identity, "Existing", null,
-                "example.com", null);
+                "example.com", null, OWNER_ID);
 
         CreateBookmarkRequest duplicateRequest = new CreateBookmarkRequest();
         duplicateRequest.setUrl(url.replace("https://example.com/", "HTTPS://EXAMPLE.COM:443/"));
@@ -262,8 +418,8 @@ class BookmarkPostgresIntegrationTest {
                 null,
                 null,
                 "example.com",
-                null
-        )).isInstanceOfSatisfying(com.linkvault.exception.DuplicateBookmarkException.class, exception -> {
+                null,
+                OWNER_ID)).isInstanceOfSatisfying(com.linkvault.exception.DuplicateBookmarkException.class, exception -> {
             assertThat(exception.getExistingBookmark().id()).isEqualTo(existing.id());
             assertThat(exception.getExistingBookmark().collectionId()).isEqualTo(collection.id());
         });
@@ -271,7 +427,7 @@ class BookmarkPostgresIntegrationTest {
 
     @Test
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.NOT_SUPPORTED)
-    void uniqueFingerprintIndexRejectsConcurrentDuplicateInserts() throws Exception {
+    void ownerScopedUniqueFingerprintIndexRejectsConcurrentDuplicateInserts() throws Exception {
         String url = "https://concurrent.example/" + UUID.randomUUID();
         BookmarkUrlIdentity identity = BookmarkUrlIdentity.from(url);
         UUID firstId = UUID.randomUUID();
@@ -313,8 +469,9 @@ class BookmarkPostgresIntegrationTest {
             try {
                 transaction.execute(status -> {
                     jdbcTemplate.update(
-                            "INSERT INTO bookmarks (id, url, url_identity, url_fingerprint) VALUES (?, ?, ?, ?)",
+                            "INSERT INTO bookmarks (id, owner_id, url, url_identity, url_fingerprint) VALUES (?, ?, ?, ?, ?)",
                             id,
+                            OWNER_ID,
                             url,
                             identity.canonicalUrl(),
                             identity.fingerprint()
@@ -339,22 +496,22 @@ class BookmarkPostgresIntegrationTest {
         try {
             CreateCollectionRequest collectionRequest = new CreateCollectionRequest();
             collectionRequest.setName("Integration collection");
-            var collection = collectionService.create(collectionRequest);
+            var collection = collectionService.create(collectionRequest, OWNER_ID);
             collectionId = collection.id();
 
             CreateBookmarkRequest bookmarkRequest = new CreateBookmarkRequest();
             bookmarkRequest.setUrl(bookmarkUrl);
             bookmarkRequest.setCollectionId(collection.id());
-            var createdBookmark = bookmarkService.create(bookmarkRequest);
+            var createdBookmark = bookmarkService.create(bookmarkRequest, OWNER_ID);
             bookmarkId = createdBookmark.id();
 
-            assertThat(bookmarkService.getById(createdBookmark.id()).collectionId())
+            assertThat(bookmarkService.getById(createdBookmark.id(), OWNER_ID).collectionId())
                     .isEqualTo(collection.id());
 
-            collectionService.delete(collection.id());
+            collectionService.delete(collection.id(), OWNER_ID);
 
             assertThat(bookmarkRepository.findById(createdBookmark.id())).isPresent();
-            assertThat(bookmarkService.getById(createdBookmark.id()).collectionId()).isNull();
+            assertThat(bookmarkService.getById(createdBookmark.id(), OWNER_ID).collectionId()).isNull();
         } catch (RuntimeException | Error failure) {
             testFailure = failure;
             throw failure;
@@ -408,6 +565,7 @@ class BookmarkPostgresIntegrationTest {
 
     private Bookmark bookmark(String url, String title, String description) {
         Bookmark bookmark = new Bookmark();
+        bookmark.setOwnerId(OWNER_ID);
         bookmark.setUrl(url);
         bookmark.setTitle(title);
         bookmark.setDescription(description);

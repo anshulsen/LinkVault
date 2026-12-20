@@ -33,7 +33,7 @@ public class CollectionService {
     }
 
     @Transactional(readOnly = true)
-    public CollectionPageResponse list(int pageNumber, int pageSize) {
+    public CollectionPageResponse list(int pageNumber, int pageSize, String ownerId) {
         if (pageNumber < 0) {
             throw new BadRequestException("page must be zero or greater.");
         }
@@ -47,7 +47,7 @@ public class CollectionService {
                 Sort.by(Sort.Direction.DESC, "createdAt")
                         .and(Sort.by(Sort.Direction.DESC, "id"))
         );
-        Page<BookmarkCollection> collectionPage = collectionRepository.findAll(pageable);
+        Page<BookmarkCollection> collectionPage = collectionRepository.findAllByOwnerId(ownerId, pageable);
         List<CollectionResponse> items = collectionPage.getContent().stream()
                 .map(this::toResponse)
                 .toList();
@@ -62,22 +62,23 @@ public class CollectionService {
     }
 
     @Transactional(readOnly = true)
-    public CollectionResponse getById(UUID id) {
-        return toResponse(findCollection(id));
+    public CollectionResponse getById(UUID id, String ownerId) {
+        return toResponse(findCollection(id, ownerId));
     }
 
     @Transactional
-    public CollectionResponse create(CreateCollectionRequest request) {
+    public CollectionResponse create(CreateCollectionRequest request, String ownerId) {
         String name = normalizeName(request.getName());
         BookmarkCollection collection = new BookmarkCollection();
+        collection.setOwnerId(ownerId);
         collection.setName(name);
         collection.setDescription(request.getDescription());
         return toResponse(collectionRepository.saveAndFlush(collection));
     }
 
     @Transactional
-    public CollectionResponse update(UUID id, UpdateCollectionRequest request) {
-        BookmarkCollection collection = findCollection(id);
+    public CollectionResponse update(UUID id, UpdateCollectionRequest request, String ownerId) {
+        BookmarkCollection collection = findCollection(id, ownerId);
         String name = normalizeName(request.getName());
 
         collection.setName(name);
@@ -86,12 +87,12 @@ public class CollectionService {
     }
 
     @Transactional
-    public void delete(UUID id) {
-        collectionRepository.delete(findCollection(id));
+    public void delete(UUID id, String ownerId) {
+        collectionRepository.delete(findCollection(id, ownerId));
     }
 
-    private BookmarkCollection findCollection(UUID id) {
-        return collectionRepository.findById(id)
+    private BookmarkCollection findCollection(UUID id, String ownerId) {
+        return collectionRepository.findByIdAndOwnerId(id, ownerId)
                 .orElseThrow(() -> new ResourceNotFoundException("Collection not found: " + id));
     }
 

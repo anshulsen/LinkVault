@@ -36,6 +36,8 @@ import com.linkvault.repository.TagRepository;
 
 class BookmarkServiceTest {
 
+    private static final String OWNER_ID = "test-owner";
+
     private BookmarkRepository bookmarkRepository;
     private BookmarkCollectionRepository collectionRepository;
     private TagRepository tagRepository;
@@ -58,7 +60,7 @@ class BookmarkServiceTest {
         when(bookmarkRepository.findAll(any(Specification.class), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 20), 0));
 
-        BookmarkPageResponse response = persistenceService.list(0, 20);
+        BookmarkPageResponse response = persistenceService.list(0, 20, OWNER_ID);
 
         assertThat(response.page()).isZero();
         assertThat(response.size()).isEqualTo(20);
@@ -79,11 +81,11 @@ class BookmarkServiceTest {
 
     @Test
     void listRejectsInvalidPagination() {
-        assertThatThrownBy(() -> persistenceService.list(-1, 20))
+        assertThatThrownBy(() -> persistenceService.list(-1, 20, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> persistenceService.list(0, 101))
+        assertThatThrownBy(() -> persistenceService.list(0, 101, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
-        assertThatThrownBy(() -> persistenceService.list(0, 0))
+        assertThatThrownBy(() -> persistenceService.list(0, 0, OWNER_ID))
                 .isInstanceOf(BadRequestException.class);
     }
 
@@ -96,8 +98,8 @@ class BookmarkServiceTest {
         when(collection.getId()).thenReturn(collectionId);
         when(tag.getId()).thenReturn(tagId);
         when(tag.getName()).thenReturn("Java");
-        when(collectionRepository.findById(collectionId)).thenReturn(Optional.of(collection));
-        when(tagRepository.findAllById(Set.of(tagId))).thenReturn(List.of(tag));
+        when(collectionRepository.findByIdAndOwnerId(collectionId, OWNER_ID)).thenReturn(Optional.of(collection));
+        when(tagRepository.findAllByOwnerIdAndIdIn(OWNER_ID, Set.of(tagId))).thenReturn(List.of(tag));
         when(bookmarkRepository.saveAndFlush(any(Bookmark.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -112,8 +114,8 @@ class BookmarkServiceTest {
                 "Spring Boot",
                 "Framework description",
                 "example.com",
-                "https://example.com/preview.png"
-        );
+                "https://example.com/preview.png",
+                OWNER_ID);
 
         assertThat(response.title()).isEqualTo("Spring Boot");
         assertThat(response.description()).isEqualTo("Framework description");
@@ -137,7 +139,7 @@ class BookmarkServiceTest {
         existing.setUrlFingerprint(identity.fingerprint());
         existing.setCollection(collection);
         existing.setId(existingId);
-        when(bookmarkRepository.findByUrlFingerprint(identity.fingerprint())).thenReturn(Optional.of(existing));
+        when(bookmarkRepository.findByOwnerIdAndUrlFingerprint(OWNER_ID, identity.fingerprint())).thenReturn(Optional.of(existing));
 
         CreateBookmarkRequest request = new CreateBookmarkRequest();
         request.setUrl("HTTPS://EXAMPLE.COM:443");
@@ -148,8 +150,8 @@ class BookmarkServiceTest {
                 null,
                 null,
                 "example.com",
-                null
-        ))
+                null,
+                OWNER_ID))
                 .isInstanceOfSatisfying(DuplicateBookmarkException.class, exception -> {
                     assertThat(exception.getExistingBookmark().id()).isEqualTo(existingId);
                     assertThat(exception.getExistingBookmark().url()).isEqualTo(existingUrl);
@@ -171,8 +173,8 @@ class BookmarkServiceTest {
         var identity = com.linkvault.url.BookmarkUrlIdentity.from(duplicate.getUrl());
         duplicate.setUrlIdentity(identity.canonicalUrl());
         duplicate.setUrlFingerprint(identity.fingerprint());
-        when(bookmarkRepository.findByIdForUpdate(bookmarkId)).thenReturn(Optional.of(current));
-        when(bookmarkRepository.findByUrlFingerprintAndIdNot(identity.fingerprint(), bookmarkId))
+        when(bookmarkRepository.findByIdForUpdateAndOwnerId(bookmarkId, OWNER_ID)).thenReturn(Optional.of(current));
+        when(bookmarkRepository.findByOwnerIdAndUrlFingerprintAndIdNot(OWNER_ID, identity.fingerprint(), bookmarkId))
                 .thenReturn(Optional.of(duplicate));
 
         UpdateBookmarkRequest request = new UpdateBookmarkRequest();
@@ -188,8 +190,8 @@ class BookmarkServiceTest {
                 null,
                 "existing.example",
                 null,
-                true
-        )).isInstanceOfSatisfying(DuplicateBookmarkException.class, exception ->
+                true,
+                OWNER_ID)).isInstanceOfSatisfying(DuplicateBookmarkException.class, exception ->
                 assertThat(exception.getExistingBookmark().id()).isEqualTo(duplicateId));
 
         assertThat(current.getUrl()).isEqualTo("https://old.example/");
@@ -205,9 +207,9 @@ class BookmarkServiceTest {
         Bookmark bookmark = new Bookmark();
         bookmark.setUrl("https://example.com/article");
         bookmark.setCollection(collection);
-        when(bookmarkRepository.findById(bookmarkId)).thenReturn(Optional.of(bookmark));
+        when(bookmarkRepository.findByIdAndOwnerId(bookmarkId, OWNER_ID)).thenReturn(Optional.of(bookmark));
 
-        var response = persistenceService.getById(bookmarkId);
+        var response = persistenceService.getById(bookmarkId, OWNER_ID);
 
         assertThat(response.collectionId()).isEqualTo(collectionId);
     }
@@ -222,8 +224,8 @@ class BookmarkServiceTest {
         bookmark.setDomain("old.example");
         bookmark.setCollection(mock(BookmarkCollection.class));
         bookmark.getTags().add(mock(Tag.class));
-        when(bookmarkRepository.findByIdForUpdate(bookmarkId)).thenReturn(Optional.of(bookmark));
-        when(tagRepository.findAllById(List.of())).thenReturn(List.of());
+        when(bookmarkRepository.findByIdForUpdateAndOwnerId(bookmarkId, OWNER_ID)).thenReturn(Optional.of(bookmark));
+        when(tagRepository.findAllByOwnerIdAndIdIn(OWNER_ID, List.of())).thenReturn(List.of());
         when(bookmarkRepository.saveAndFlush(any(Bookmark.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -241,8 +243,8 @@ class BookmarkServiceTest {
                 null,
                 "new.example",
                 null,
-                true
-        );
+                true,
+                OWNER_ID);
 
         assertThat(bookmark.getUrl()).isEqualTo("https://new.example/");
         assertThat(bookmark.getTitle()).isNull();
@@ -268,9 +270,9 @@ class BookmarkServiceTest {
         bookmark.setCollection(currentCollection);
         bookmark.getTags().add(currentTag);
 
-        when(bookmarkRepository.findByIdForUpdate(bookmarkId)).thenReturn(Optional.of(bookmark));
-        when(collectionRepository.findById(newCollectionId)).thenReturn(Optional.of(requestedCollection));
-        when(tagRepository.findAllById(List.of(missingTagId))).thenReturn(List.of());
+        when(bookmarkRepository.findByIdForUpdateAndOwnerId(bookmarkId, OWNER_ID)).thenReturn(Optional.of(bookmark));
+        when(collectionRepository.findByIdAndOwnerId(newCollectionId, OWNER_ID)).thenReturn(Optional.of(requestedCollection));
+        when(tagRepository.findAllByOwnerIdAndIdIn(OWNER_ID, List.of(missingTagId))).thenReturn(List.of());
 
         UpdateBookmarkRequest request = new UpdateBookmarkRequest();
         request.setUrl("https://replacement.example/");
@@ -288,7 +290,7 @@ class BookmarkServiceTest {
                 request.getDescription(),
                 "replacement.example",
                 null,
-                true))
+                true, OWNER_ID))
                 .isInstanceOf(ResourceNotFoundException.class);
 
         assertThat(bookmark.getUrl()).isEqualTo("https://original.example/");

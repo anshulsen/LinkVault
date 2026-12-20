@@ -20,6 +20,8 @@ import com.linkvault.repository.TagRepository;
 
 class BookmarkPersistenceServiceTest {
 
+    private static final String OWNER_ID = "test-owner";
+
     private BookmarkRepository bookmarkRepository;
     private BookmarkPersistenceService persistenceService;
 
@@ -38,7 +40,7 @@ class BookmarkPersistenceServiceTest {
         UUID id = UUID.randomUUID();
         Bookmark current = new Bookmark();
         current.setUrl("https://another.example/new-url");
-        when(bookmarkRepository.findByIdForUpdate(id)).thenReturn(Optional.of(current));
+        when(bookmarkRepository.findByIdForUpdateAndOwnerId(id, OWNER_ID)).thenReturn(Optional.of(current));
 
         assertThatThrownBy(() -> persistenceService.update(
                 id,
@@ -49,10 +51,11 @@ class BookmarkPersistenceServiceTest {
                 null,
                 null,
                 null,
-                true
+                true,
+                OWNER_ID
         )).isInstanceOf(ConcurrentBookmarkUpdateException.class);
 
-        verify(bookmarkRepository).findByIdForUpdate(id);
+        verify(bookmarkRepository).findByIdForUpdateAndOwnerId(id, OWNER_ID);
         verify(bookmarkRepository, never()).saveAndFlush(current);
     }
 }
