@@ -52,6 +52,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          from zipfile import BadZipFile, ZipFile
           import sys
 
           expected = Path("target/linkvault-backend-0.0.1-SNAPSHOT.jar")
@@ -60,6 +61,27 @@ jobs:
               print("::error::Expected exactly one executable JAR: target/linkvault-backend-0.0.1-SNAPSHOT.jar")
               print("Found JAR files:", ", ".join(str(path) for path in jars) or "none")
               sys.exit(1)
+
+          try:
+              with ZipFile(expected) as archive:
+                  if archive.testzip() is not None:
+                      raise ValueError("archive contains a corrupt entry")
+                  entries = set(archive.namelist())
+                  manifest = set(archive.read("META-INF/MANIFEST.MF").decode("utf-8").splitlines())
+          except (BadZipFile, KeyError, UnicodeDecodeError, ValueError) as error:
+              print(f"::error::Built JAR is not a valid executable Spring Boot archive: {error}")
+              sys.exit(1)
+
+          required_manifest = {
+              "Main-Class: org.springframework.boot.loader.launch.JarLauncher",
+              "Start-Class: com.linkvault.LinkVaultApplication",
+          }
+          if not required_manifest.issubset(manifest) or \
+                  "BOOT-INF/classes/com/linkvault/LinkVaultApplication.class" not in entries or \
+                  not any(entry.startswith("BOOT-INF/lib/") and entry.endswith(".jar") for entry in entries):
+              print("::error::Built JAR is missing Spring Boot launcher, application classes, or dependencies.")
+              sys.exit(1)
+          print("Verified executable Spring Boot JAR and nested dependencies.")
           PY
       - name: Upload executable backend JAR
         uses: actions/upload-artifact@v4
@@ -137,6 +159,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
+          from zipfile import BadZipFile, ZipFile
           import sys
 
           expected = Path("backend/target/linkvault-backend-0.0.1-SNAPSHOT.jar")
@@ -144,6 +167,27 @@ jobs:
           if not expected.is_file() or jars != [expected]:
               print("::error::Downloaded artifact is missing or ambiguous; expected exactly one executable JAR.")
               sys.exit(1)
+
+          try:
+              with ZipFile(expected) as archive:
+                  if archive.testzip() is not None:
+                      raise ValueError("archive contains a corrupt entry")
+                  entries = set(archive.namelist())
+                  manifest = set(archive.read("META-INF/MANIFEST.MF").decode("utf-8").splitlines())
+          except (BadZipFile, KeyError, UnicodeDecodeError, ValueError) as error:
+              print(f"::error::Downloaded JAR is not a valid executable Spring Boot archive: {error}")
+              sys.exit(1)
+
+          required_manifest = {
+              "Main-Class: org.springframework.boot.loader.launch.JarLauncher",
+              "Start-Class: com.linkvault.LinkVaultApplication",
+          }
+          if not required_manifest.issubset(manifest) or \
+                  "BOOT-INF/classes/com/linkvault/LinkVaultApplication.class" not in entries or \
+                  not any(entry.startswith("BOOT-INF/lib/") and entry.endswith(".jar") for entry in entries):
+              print("::error::Downloaded JAR is missing Spring Boot launcher, application classes, or dependencies.")
+              sys.exit(1)
+          print("Verified downloaded executable Spring Boot JAR and nested dependencies.")
           PY
       - name: Verify Azure OIDC credentials are configured
         env:
@@ -162,9 +206,7 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      # Configure App Service outside this workflow for Linux Java SE 21
-      # (JAVA|21-java21) with startup command:
-      # java -jar /home/site/wwwroot/linkvault-backend-0.0.1-SNAPSHOT.jar
+
       - name: Verify Azure App Service runtime configuration
         env:
           AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
@@ -184,16 +226,6 @@ jobs:
             exit 1
           fi
 
-          startup_command="$(az webapp config show \
-            --name linkvault-api \
-            --resource-group "$AZURE_RESOURCE_GROUP" \
-            --query appCommandLine \
-            --output tsv)"
-          expected_startup_command="java -jar /home/site/wwwroot/linkvault-backend-0.0.1-SNAPSHOT.jar"
-          if [[ "$startup_command" != "$expected_startup_command" ]]; then
-            echo "::error::Azure App Service startup command must launch the deployed executable JAR."
-            exit 1
-          fi
 
           settings="$(az webapp config appsettings list \
             --name linkvault-api \
@@ -229,3 +261,20 @@ jobs:
         with:
           app-name: linkvault-api
           package: backend/target/linkvault-backend-0.0.1-SNAPSHOT.jar
+          type: jar
+          startup-command: java -jar /home/site/wwwroot/app.jar
+      - name: Verify Azure App Service startup command
+        env:
+          AZURE_RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP }}
+        run: |
+          startup_command="$(az webapp config show \
+            --name linkvault-api \
+            --resource-group "$AZURE_RESOURCE_GROUP" \
+            --query appCommandLine \
+            --output tsv)"
+          expected_startup_command="java -jar /home/site/wwwroot/app.jar"
+          if [[ "$startup_command" != "$expected_startup_command" ]]; then
+            echo "::error::Azure App Service startup command does not match the deployed JAR path."
+            exit 1
+          fi
+          echo "Verified Azure App Service starts /home/site/wwwroot/app.jar."
